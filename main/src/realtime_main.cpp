@@ -1,4 +1,5 @@
 #include "audio/wasapi_device.h"
+#include "config/config_manager.h"
 #include "config/preset_loader.h"
 #include "engine/audio_engine.h"
 #include "midi/midi_input_winmm.h"
@@ -10,11 +11,13 @@
 #include <cstdlib>
 #include <cstdint>
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace
@@ -31,6 +34,7 @@ namespace
     {
         Mode mode = Mode::Demo;
         std::string midiPath;
+        std::string midiConfigPath;
         std::string presetPath;
         std::uint32_t midiDeviceIndex = 0;
         std::uint32_t polyphony = 0;
@@ -58,6 +62,7 @@ namespace
             << "  realtime_synth --demo [options]\n"
             << "  realtime_synth --list-midi\n"
             << "  realtime_synth --file <path.mid> [options]\n"
+            << "  realtime_synth --midi-config <path.json> [options]\n"
             << "  realtime_synth --live <device-index> [options]\n"
             << "Options:\n"
             << "  --preset <path.json>       Load a realtime synth preset\n"
@@ -126,6 +131,14 @@ namespace
                     throw std::invalid_argument("Select only one playback mode");
                 options.mode = Mode::File;
                 options.midiPath = requireValue("--file");
+                options.hasMode = true;
+            }
+            else if (argument == "--midi-config")
+            {
+                if (options.hasMode)
+                    throw std::invalid_argument("Select only one playback mode");
+                options.mode = Mode::File;
+                options.midiConfigPath = requireValue("--midi-config");
                 options.hasMode = true;
             }
             else if (argument == "--live")
@@ -481,8 +494,21 @@ int main(int argc, char **argv)
         if (options.mode == Mode::Demo)
             host.engine.setSequence(makeDemoSequence());
         else if (options.mode == Mode::File)
-            host.engine.setSequence(
-                miniaudiodsp::MidiFileReader::load(options.midiPath));
+        {
+            const auto midiPath = options.midiConfigPath.empty()
+                                      ? std::filesystem::path(options.midiPath)
+                                      : LoadConfiguredMidiPath(
+                                            options.midiConfigPath);
+            auto sequence =
+                miniaudiodsp::MidiFileReader::load(midiPath);
+            if (sequence.recoveredSwappedTrackCountAndPpq)
+            {
+                std::cerr
+                    << "Warning: recovered a MIDI header with swapped "
+                       "track-count and PPQ fields.\n";
+            }
+            host.engine.setSequence(std::move(sequence));
+        }
 
         WASAPIDevice device;
         const HRESULT startResult = device.start(

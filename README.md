@@ -214,6 +214,7 @@ Filter ADSR 通过八度比例调制截止频率，使滤波器参数随音符�
 - Meta Event、Tempo Event 和 End of Track
 - MIDI 音符事件转换为 JSON 音符序列
 - `synth_config.json` 与 `<midi 文件名>_notes.json` 分离配置
+- `synth_config.json` 的 `midiFile` 可指定相对该 JSON 文件的 MIDI 路径
 - 根据 MIDI 音符序列驱动 `Voice`、`PolySynth` 和 WAV 输出
 
 ```
@@ -298,7 +299,10 @@ Controller 支持。
 - 实时 MIDI 文件、Demo 和 Live Input 通过同一事件分发函数进入 `RealtimeSynth`。
   Live Input 当前在音频回调边界分发；MIDI 文件事件由 Sequencer 做帧级调度。
 - 命令行入口支持 `--help`、`--demo`、`--list-midi`、`--file <path.mid>` 和
-  `--live <device-index>`。
+  `--midi-config <path.json>`、`--live <device-index>`。
+- `--midi-config` 从 JSON 的 `midiFile` 字段加载 MIDI；也可继续用 `--file`
+  直接指定 MIDI 文件。实时音色仍由 `--preset` 单独配置。
+- 示例：`realtime_synth --midi-config main/config/synth_config.json --stats`。
 
 更多实现约定和时序图见
 [`note/Lesson_10_T6_T7_Realtime_MIDI.md`](note/Lesson_10_T6_T7_Realtime_MIDI.md)。

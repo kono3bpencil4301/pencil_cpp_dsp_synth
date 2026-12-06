@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <stdexcept>
@@ -46,6 +47,38 @@ namespace
         midi += track;
         return midi;
     }
+
+    std::string makeMidiWithSwappedTrackCountAndPpq()
+    {
+        const std::string trackChunk = makeMidi().substr(14);
+        std::string midi{"MThd"};
+        appendBE32(midi, 6);
+        appendBE16(midi, 1);
+        appendBE16(midi, 96);
+        appendBE16(midi, 2);
+        midi += trackChunk;
+        midi += trackChunk;
+        return midi;
+    }
+
+    bool testSwappedTrackCountAndPpqRecovery()
+    {
+        std::istringstream input(
+            makeMidiWithSwappedTrackCountAndPpq());
+        try
+        {
+            const auto sequence =
+                miniaudiodsp::MidiFileReader::parse(input);
+            return sequence.format == 1 &&
+                   sequence.ticksPerQuarter == 96 &&
+                   sequence.tracks.size() == 2 &&
+                   sequence.recoveredSwappedTrackCountAndPpq;
+        }
+        catch (const std::runtime_error &)
+        {
+            return false;
+        }
+    }
 }
 
 int main()
@@ -56,6 +89,7 @@ int main()
     assert(sequence.tempos.size() == 1);
     assert(sequence.format == 0);
     assert(sequence.ticksPerQuarter == 96);
+    assert(!sequence.recoveredSwappedTrackCountAndPpq);
     assert(sequence.tracks.size() == 1);
     assert(sequence.tracks[0].events.size() == 3);
     assert(sequence.tracks[0].events[0].type == miniaudiodsp::MidiEventType::NoteOn);
@@ -74,6 +108,23 @@ int main()
     std::filesystem::remove(tempPath);
     assert(loaded.tracks.size() == 1);
     assert(loaded.tracks[0].endTick == 128);
+
+    const auto midiConfigPath =
+        std::filesystem::temp_directory_path() /
+        "miniaudiodsp_midi_config_test.json";
+    {
+        std::ofstream output(midiConfigPath);
+        output << R"({"midiFile":"assets/song.mid"})";
+    }
+    const auto configuredMidiPath =
+        LoadConfiguredMidiPath(midiConfigPath);
+    std::filesystem::remove(midiConfigPath);
+    if (configuredMidiPath !=
+        midiConfigPath.parent_path() / "assets" / "song.mid")
+    {
+        std::cerr << "Configured MIDI path was not resolved relative to JSON\n";
+        return 1;
+    }
 
     const auto jsonPath =
         std::filesystem::temp_directory_path() / "miniaudiodsp_midi_tracks_test.json";
@@ -101,4 +152,10 @@ int main()
         rejectedMissingEnd = true;
     }
     assert(rejectedMissingEnd);
+
+    if (!testSwappedTrackCountAndPpqRecovery())
+    {
+        std::cerr << "Swapped MIDI track count and PPQ recovery failed\n";
+        return 1;
+    }
 }

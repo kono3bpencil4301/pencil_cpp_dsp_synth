@@ -231,6 +231,25 @@ namespace miniaudiodsp
         throw std::runtime_error("MIDI track is missing End of Track meta event");
     }
 
+    void parseTracks(
+        ByteCursor &file,
+        std::uint16_t trackCount,
+        MidiSequence &sequence)
+    {
+        for (std::uint16_t trackIndex = 0; trackIndex < trackCount; ++trackIndex)
+        {
+            if (file.readFourCC() != "MTrk")
+                throw std::runtime_error("Invalid MIDI track chunk");
+
+            const auto trackLength = file.readBE32();
+            sequence.tracks.push_back(
+                parseTrack(ByteCursor(file.take(trackLength)), trackIndex, sequence));
+        }
+
+        if (!file.empty())
+            throw std::runtime_error("Unexpected data after MIDI tracks");
+    }
+
     MidiSequence parseBytes(ByteSpan bytes)
     {
         ByteCursor file(bytes);
@@ -255,18 +274,36 @@ namespace miniaudiodsp
         if (headerLength > 6)
             file.take(headerLength - 6);
 
-        for (std::uint16_t trackIndex = 0; trackIndex < trackCount; ++trackIndex)
+        if (trackCount > file.remaining() / 8)
         {
-            if (file.readFourCC() != "MTrk")
-                throw std::runtime_error("Invalid MIDI track chunk");
+            if (sequence.format != 1 ||
+                trackCount == 0 ||
+                trackCount > 0x7FFF ||
+                sequence.ticksPerQuarter == 0)
+            {
+                throw std::runtime_error(
+                    "MIDI track count exceeds the available file data");
+            }
 
-            const auto trackLength = file.readBE32();
-            sequence.tracks.push_back(
-                parseTrack(ByteCursor(file.take(trackLength)), trackIndex, sequence));
+            MidiSequence recovered;
+            recovered.format = sequence.format;
+            recovered.ticksPerQuarter = trackCount;
+            try
+            {
+                parseTracks(file, sequence.ticksPerQuarter, recovered);
+            }
+            catch (const std::runtime_error &error)
+            {
+                throw std::runtime_error(
+                    std::string("MIDI track count exceeds the available file data; "
+                                "swapped track-count/PPQ recovery failed: ") +
+                    error.what());
+            }
+            recovered.recoveredSwappedTrackCountAndPpq = true;
+            return recovered;
         }
 
-        if (!file.empty())
-            throw std::runtime_error("Unexpected data after MIDI tracks");
+        parseTracks(file, trackCount, sequence);
 
         return sequence;
     }

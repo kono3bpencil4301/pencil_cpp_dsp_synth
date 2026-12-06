@@ -45,6 +45,7 @@ namespace miniaudiodsp
     {
         std::uint16_t format = 0;          // SMF format 0 or 1
         std::uint16_t ticksPerQuarter = 0; // PPQ only in v0.1
+        bool recoveredSwappedTrackCountAndPpq = false;
         std::vector<MidiTrack> tracks;
         std::vector<MidiTempoChange> tempos; // raw tempo changes, not yet converted to seconds
     };

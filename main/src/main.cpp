@@ -72,10 +72,10 @@ int main()
         constexpr double sampleRate = 44100.0;
         const std::filesystem::path configDir = "config";
         const std::filesystem::path synthConfigPath = configDir / "synth_config.json";
-        const auto midiFile = LoadConfiguredMidiFile(synthConfigPath);
-        const std::filesystem::path midiPath = configDir / midiFile;
+        const std::filesystem::path midiPath =
+            LoadConfiguredMidiPath(synthConfigPath);
         const std::filesystem::path notesConfigPath =
-            configDir / (std::filesystem::path(midiFile).stem().string() + "_notes.json");
+            configDir / (midiPath.stem().string() + "_notes.json");
         const std::filesystem::path outputDir = "output";
 
         if (!std::filesystem::exists(notesConfigPath))

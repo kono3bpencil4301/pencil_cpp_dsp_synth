@@ -241,7 +241,7 @@ ProjectConfig LoadProjectConfig(
     return project;
 }
 
-std::string LoadConfiguredMidiFile(
+std::filesystem::path LoadConfiguredMidiPath(
     const std::filesystem::path &synthConfigPath)
 {
     std::ifstream input(synthConfigPath);
@@ -259,12 +259,15 @@ std::string LoadConfiguredMidiFile(
 
     const std::filesystem::path midiPath =
         root.at("midiFile").get<std::string>();
-    if (midiPath.empty() || midiPath.has_parent_path() ||
+    if (midiPath.empty() ||
         (midiPath.extension() != ".mid" && midiPath.extension() != ".midi"))
     {
         throw std::runtime_error(
-            "midiFile must be a MIDI filename in the config directory");
+            "midiFile must identify a .mid or .midi file");
     }
 
-    return midiPath.filename().string();
+    if (midiPath.is_absolute())
+        return midiPath.lexically_normal();
+
+    return (synthConfigPath.parent_path() / midiPath).lexically_normal();
 }

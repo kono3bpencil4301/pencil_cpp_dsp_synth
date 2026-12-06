@@ -60,5 +60,5 @@ std::vector<TrackConfig> LoadTracks(const std::filesystem::path &path);
 ProjectConfig LoadProjectConfig(
     const std::filesystem::path &synthConfigPath,
     const std::filesystem::path &notesConfigPath);
-std::string LoadConfiguredMidiFile(
+std::filesystem::path LoadConfiguredMidiPath(
     const std::filesystem::path &synthConfigPath);

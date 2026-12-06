@@ -178,6 +178,7 @@ if(WIN32)
 
     add_executable(realtime_synth
         src/realtime_main.cpp
+        src/config/config_manager.cpp
         src/config/preset_loader.cpp
         src/midi/midi_file_reader.cpp)
     target_include_directories(realtime_synth PRIVATE src)
