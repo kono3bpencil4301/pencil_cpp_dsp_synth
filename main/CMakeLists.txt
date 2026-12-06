@@ -61,4 +61,25 @@ if(WIN32)
             wasapi_playback_test PRIVATE /utf-8
         )
     endif()
+
+    add_executable(wasapi_test
+        tests/wasapi_test.cpp
+        src/audio/wasapi_device.cpp
+    )
+
+    target_compile_features(wasapi_test PRIVATE cxx_std_17)
+
+    target_include_directories(wasapi_test PRIVATE
+        src/audio
+    )
+
+    target_link_libraries(wasapi_test PRIVATE
+        ole32
+        uuid
+    )
+
+    if(MINGW)
+        target_compile_definitions(wasapi_test PRIVATE INITGUID)
+    endif()
+endif()
 endif()
