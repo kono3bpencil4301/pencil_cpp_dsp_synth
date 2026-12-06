@@ -44,6 +44,7 @@ namespace
             VoiceAllocationPolicy::RejectNew;
         bool showStats = false;
         bool interactive = false;
+        bool strictMidi = false;
         bool hasGain = false;
         bool hasMode = false;
     };
@@ -70,6 +71,7 @@ namespace
             << "  --gain <0..4>              Override preset master gain\n"
             << "  --voice-policy <reject|oldest|released>\n"
             << "  --cc74-channel <0..15>     MIDI channel mapped to filter cutoff\n"
+            << "  --strict-midi              Reject swapped track-count/PPQ recovery\n"
             << "  --stats                    Print realtime engine statistics\n"
             << "  --interactive              Enable live-mode console commands\n"
             << "Interactive commands: gain <value>, cutoff <Hz>, pause, resume, "
@@ -204,6 +206,8 @@ namespace
             }
             else if (argument == "--stats")
                 options.showStats = true;
+            else if (argument == "--strict-midi")
+                options.strictMidi = true;
             else if (argument == "--interactive")
                 options.interactive = true;
             else
@@ -215,6 +219,9 @@ namespace
         if (options.interactive && options.mode != Mode::Live)
             throw std::invalid_argument(
                 "--interactive is only available in live mode");
+        if (options.strictMidi && options.mode != Mode::File)
+            throw std::invalid_argument(
+                "--strict-midi is only available with --file or --midi-config");
         return options;
     }
 
@@ -499,8 +506,16 @@ int main(int argc, char **argv)
                                       ? std::filesystem::path(options.midiPath)
                                       : LoadConfiguredMidiPath(
                                             options.midiConfigPath);
+            miniaudiodsp::MidiReadOptions readOptions;
+            if (options.strictMidi)
+            {
+                readOptions.headerPolicy =
+                    miniaudiodsp::MidiHeaderPolicy::Strict;
+            }
             auto sequence =
-                miniaudiodsp::MidiFileReader::load(midiPath);
+                miniaudiodsp::MidiFileReader::load(
+                    midiPath,
+                    readOptions);
             if (sequence.recoveredSwappedTrackCountAndPpq)
             {
                 std::cerr

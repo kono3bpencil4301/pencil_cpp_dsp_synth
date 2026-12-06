@@ -1,3 +1,30 @@
 {
-  "midiFile": "../cmake-build/config/touhou_main_melody.mid"
+    "midiFile": "../assets/midi/demo.mid",
+    "channels": 2,
+    "tracks": {
+        "midi_track_0": {
+            "ADSR_config": [
+                0.05,
+                0.3,
+                0.6,
+                0.8
+            ],
+            "curveType": "linear",
+            "cutoff": 2000.0,
+            "resonance": 0.70710678,
+            "type": "lowpass",
+            "wavetable": "sine",
+            "voiceFilter": {
+                "enabled": false,
+                "amount": 2.0,
+                "curveType": "linear",
+                "ADSR_config": [
+                    0.05,
+                    0.3,
+                    0.6,
+                    0.8
+                ]
+            }
+        }
+    }
 }

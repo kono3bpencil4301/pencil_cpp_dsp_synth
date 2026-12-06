@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <vector>
 
 namespace
@@ -59,6 +60,47 @@ namespace
 
         return lowRateSynth.noteOn(60, 1.0f);
     }
+
+    bool testCc74CutoffMapping()
+    {
+        auto preset = SynthPreset::defaults();
+        preset.voiceFilterEnabled = true;
+        preset.smoothingTime = 0.0f;
+
+        RealtimeSynth lowCutoff(2);
+        RealtimeSynth highCutoff(2);
+        lowCutoff.prepare(48000, 1, preset);
+        highCutoff.prepare(48000, 1, preset);
+        lowCutoff.setFilterControllerChannel(2);
+        highCutoff.setFilterControllerChannel(2);
+
+        if (lowCutoff.setFilterCutoffFromMidiCC(1, 0.5f) ||
+            !lowCutoff.setFilterCutoffFromMidiCC(2, 0.0f) ||
+            !highCutoff.setFilterCutoffFromMidiCC(2, 1.0f) ||
+            lowCutoff.setFilterCutoffFromMidiCC(
+                2,
+                std::numeric_limits<float>::quiet_NaN()) ||
+            !lowCutoff.noteOn(60, 1.0f) ||
+            !highCutoff.noteOn(60, 1.0f))
+        {
+            return false;
+        }
+
+        std::vector<float> low(512);
+        std::vector<float> high(512);
+        lowCutoff.renderBlock(low.data(), 512);
+        highCutoff.renderBlock(high.data(), 512);
+
+        double lowEnergy = 0.0;
+        double highEnergy = 0.0;
+        for (std::size_t i = 0; i < low.size(); ++i)
+        {
+            lowEnergy += std::abs(low[i]);
+            highEnergy += std::abs(high[i]);
+        }
+
+        return highEnergy > lowEnergy * 5.0;
+    }
 }
 
 int main()
@@ -71,6 +113,11 @@ int main()
     if (!testVoicePoolAndNyquistRejection())
     {
         std::cerr << "Realtime voice pool test failed\n";
+        return 1;
+    }
+    if (!testCc74CutoffMapping())
+    {
+        std::cerr << "CC74 filter cutoff mapping test failed\n";
         return 1;
     }
 

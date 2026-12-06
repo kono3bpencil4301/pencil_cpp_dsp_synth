@@ -50,10 +50,26 @@ namespace miniaudiodsp
         std::vector<MidiTempoChange> tempos; // raw tempo changes, not yet converted to seconds
     };
 
+    enum class MidiHeaderPolicy
+    {
+        Strict,
+        RecoverSwappedTrackCountAndPpq
+    };
+
+    struct MidiReadOptions
+    {
+        MidiHeaderPolicy headerPolicy =
+            MidiHeaderPolicy::RecoverSwappedTrackCountAndPpq;
+    };
+
     class MidiFileReader
     {
     public:
-        static MidiSequence load(const std::filesystem::path &filename);
-        static MidiSequence parse(std::istream &input);
+        static MidiSequence load(
+            const std::filesystem::path &filename,
+            const MidiReadOptions &options = {});
+        static MidiSequence parse(
+            std::istream &input,
+            const MidiReadOptions &options = {});
     };
 }

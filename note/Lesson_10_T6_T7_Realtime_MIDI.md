@@ -29,6 +29,9 @@ Render Callback 不创建波表、不排序 MIDI 事件、不分配队列内存�
 
 - 仅支持 SMF format 0/1 和 PPQ time division；SMPTE division、零 PPQ、
   零 tempo、零采样率及无法表示的帧位置均会被拒绝。
+- 默认读取器只在轨道数明显不可能且剩余内容全部通过完整轨道解析时，才兼容恢复
+  Track Count/PPQ 对调；可通过 `MidiReadOptions::headerPolicy = Strict` 禁用恢复，
+  CLI 可使用 `--strict-midi`。兼容结果会在 `MidiSequence` 中标记并由 CLI 警告。
 - 没有 tempo meta event 时使用 MIDI 默认值 500,000 微秒/四分音符。
 - Tempo changes 在初始化时按 tick 排序一次。相同 tick 按 track index 递增应用；
   同一轨道、同一 tick 的多个 tempo change 保留文件中的原始顺序。因此同 tick
@@ -81,14 +84,20 @@ realtime_synth --help
 realtime_synth --demo
 realtime_synth --list-midi
 realtime_synth --file <path.mid>
+realtime_synth --midi-config <path.json>
+realtime_synth --file <path.mid> --strict-midi
 realtime_synth --live <device-index>
 ```
 
-`--file` 在主线程解析文件，在 Prepare 阶段进行帧调度；`--demo` 使用内存中的
-MIDI 序列并经过相同的 Sequencer。`--live` 只打开一个 WinMM 输入设备，默认通过 Ctrl+C 退出；增加 `--interactive`
+`--file` 在主线程解析文件，在 Prepare 阶段进行帧调度；`--midi-config` 从 JSON 的
+`midiFile` 字段读取路径（相对路径以 JSON 文件所在目录为基准）。增加
+`--strict-midi` 会拒绝 Track Count/PPQ 对调恢复；默认兼容模式仅在严格结构校验通过后恢复。`--demo` 使用
+内存中的 MIDI 序列并经过相同的 Sequencer。`--live` 只打开一个 WinMM 输入设备，默认通过 Ctrl+C 退出；增加 `--interactive`
 后可输入 `gain`、`cutoff`、`pause`、`resume`、`panic` 和 `quit`。主线程不会
 使用阻塞 stdin 辅助线程。指定声道的 CC74 是 T8 加入的项目自定义 Cutoff 映射；
 Pitch Bend 和其他通用 Controller 尚未映射。
+对外发布的演示素材应使用 `main/assets/midi/` 中经许可确认的 MIDI；构建目录中的
+个人 MIDI 和生成文件不应作为仓库示例分发。
 
 T8 的 Preset、AudioEngine、Transport、实时统计及完整验收记录见
 [`Lesson_10_T8_Realtime_Synth_Engine.md`](Lesson_10_T8_Realtime_Synth_Engine.md)。

@@ -26,6 +26,8 @@
 
 # ── 生成的音频输出 ──
 *.wav
+main/cmake-build/output/
+main/output/
 
 # ── Windows 系统文件 ──
 Thumbs.db

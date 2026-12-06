@@ -25,6 +25,10 @@ add_executable(main
     src/midi/midi_json_writer.cpp)
 target_include_directories(main PRIVATE
     src src/audio src/config src/filters src/midi src/synth)
+target_compile_definitions(main PRIVATE
+    PENCIL_SOURCE_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config"
+    PENCIL_GENERATED_CONFIG_DIR="${CMAKE_CURRENT_BINARY_DIR}/config"
+    PENCIL_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/output")
 target_link_libraries(main PRIVATE nlohmann_json::nlohmann_json)
 
 add_library(pencil_audio_core STATIC

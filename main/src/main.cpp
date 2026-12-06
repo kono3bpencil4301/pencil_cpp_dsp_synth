@@ -70,13 +70,18 @@ int main()
     try
     {
         constexpr double sampleRate = 44100.0;
-        const std::filesystem::path configDir = "config";
-        const std::filesystem::path synthConfigPath = configDir / "synth_config.json";
+        const std::filesystem::path synthConfigPath =
+            std::filesystem::path(PENCIL_SOURCE_CONFIG_DIR) /
+            "synth_config.json";
         const std::filesystem::path midiPath =
             LoadConfiguredMidiPath(synthConfigPath);
+        const std::filesystem::path generatedConfigDir =
+            PENCIL_GENERATED_CONFIG_DIR;
         const std::filesystem::path notesConfigPath =
-            configDir / (midiPath.stem().string() + "_notes.json");
-        const std::filesystem::path outputDir = "output";
+            generatedConfigDir /
+            (midiPath.stem().string() + "_notes.json");
+        const std::filesystem::path outputDir = PENCIL_OUTPUT_DIR;
+        std::filesystem::create_directories(generatedConfigDir);
 
         if (!std::filesystem::exists(notesConfigPath))
         {

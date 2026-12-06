@@ -79,6 +79,40 @@ namespace
             return false;
         }
     }
+
+    bool testStrictHeaderPolicyRejectsRecovery()
+    {
+        std::istringstream input(
+            makeMidiWithSwappedTrackCountAndPpq());
+        miniaudiodsp::MidiReadOptions options;
+        options.headerPolicy = miniaudiodsp::MidiHeaderPolicy::Strict;
+        try
+        {
+            miniaudiodsp::MidiFileReader::parse(input, options);
+        }
+        catch (const std::runtime_error &error)
+        {
+            return std::string(error.what()).find(
+                       "track count exceeds") != std::string::npos;
+        }
+        return false;
+    }
+
+    bool testRecoveryRejectsTrailingData()
+    {
+        auto midi = makeMidiWithSwappedTrackCountAndPpq();
+        midi.push_back('\x00');
+        std::istringstream input(midi);
+        try
+        {
+            miniaudiodsp::MidiFileReader::parse(input);
+        }
+        catch (const std::runtime_error &)
+        {
+            return true;
+        }
+        return false;
+    }
 }
 
 int main()
@@ -156,6 +190,16 @@ int main()
     if (!testSwappedTrackCountAndPpqRecovery())
     {
         std::cerr << "Swapped MIDI track count and PPQ recovery failed\n";
+        return 1;
+    }
+    if (!testStrictHeaderPolicyRejectsRecovery())
+    {
+        std::cerr << "Strict MIDI header policy accepted swapped fields\n";
+        return 1;
+    }
+    if (!testRecoveryRejectsTrailingData())
+    {
+        std::cerr << "MIDI recovery accepted trailing data\n";
         return 1;
     }
 }

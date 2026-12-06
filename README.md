@@ -215,6 +215,7 @@ Filter ADSR 通过八度比例调制截止频率，使滤波器参数随音符�
 - MIDI 音符事件转换为 JSON 音符序列
 - `synth_config.json` 与 `<midi 文件名>_notes.json` 分离配置
 - `synth_config.json` 的 `midiFile` 可指定相对该 JSON 文件的 MIDI 路径
+- 仓库自带的短音阶测试素材位于 `main/assets/midi/demo.mid`；不依赖构建目录
 - 根据 MIDI 音符序列驱动 `Voice`、`PolySynth` 和 WAV 输出
 
 ```
@@ -301,8 +302,12 @@ Controller 支持。
 - 命令行入口支持 `--help`、`--demo`、`--list-midi`、`--file <path.mid>` 和
   `--midi-config <path.json>`、`--live <device-index>`。
 - `--midi-config` 从 JSON 的 `midiFile` 字段加载 MIDI；也可继续用 `--file`
-  直接指定 MIDI 文件。实时音色仍由 `--preset` 单独配置。
-- 示例：`realtime_synth --midi-config main/config/synth_config.json --stats`。
+  直接指定 MIDI 文件。默认兼容模式会严格验证后恢复特定的 Track Count/PPQ
+  对调头；`--strict-midi` 禁止此兼容恢复。实时音色仍由 `--preset` 单独配置。
+- 示例：`realtime_synth --midi-config main/config/synth_config.json --stats`；
+  直接加载仓库演示素材可用 `realtime_synth --file main/assets/midi/demo.mid`。
+- 默认 demo MIDI 是项目内生成的简短测试音型，不含第三方歌曲素材；请勿将个人
+  MIDI 文件放入构建目录后误作为可公开分发的示例。
 
 更多实现约定和时序图见
 [`note/Lesson_10_T6_T7_Realtime_MIDI.md`](note/Lesson_10_T6_T7_Realtime_MIDI.md)。
@@ -335,10 +340,15 @@ Controller 支持。
 
 - MinGW-w64 Release 下，`main`、`realtime_synth`、Windows 后端及全部测试目标
   均可构建。
-- 当前 Release CTest：16 项测试全部通过。
+- Release 与 Debug CTest 均为 16/16；Debug 构建启用 `assert`，用于验证依赖断言的既有用例。
 - CTest 覆盖 Preset、Smoother、分配策略、命令队列、Transport、AudioEngine、
-  TempoMap、样本级事件调度、分块连续性、尾音结束、队列溢出恢复及 CLI 帮助。
-- 实际 WASAPI 输出设备和 MIDI 输入设备：尚未进行硬件验证
+  64-voice 压力/Panic、CC74 截止频率映射、TempoMap、样本级事件调度、分块连续性、
+  尾音结束、队列溢出恢复及 CLI 帮助。
+- 已在 WASAPI 输出设备上播放仓库 demo MIDI；48 kHz 下输出约 2.86 秒，对应 2 秒
+  MIDI 音符时长、Release 尾音和设备缓冲排空。
+- 五种 Preset 均完成加载和 MIDI 播放冒烟测试；听感比较仍需人工确认。
+- 本次 `--list-midi` 未发现 WinMM 输入设备，因此实体 MIDI 键盘、CC74 控制器及
+  输入设备断开流程尚未完成硬件验证。
 
 ### 下一步
 

@@ -261,6 +261,67 @@ namespace
         }
         return pausedEngine.state() == EngineState::Playing;
     }
+
+    bool testHighPolyphonyStressAndMidiPanic()
+    {
+        AudioEngine engine;
+        EngineConfig config;
+        config.preset.polyphony = 64;
+        config.preset.smoothingTime = 0.0f;
+        config.voiceAllocationPolicy =
+            VoiceAllocationPolicy::StealOldest;
+        engine.configure(config);
+        engine.prepare(48000, 1, 128);
+
+        std::vector<float> audio(128);
+        if (!engine.postCommand(
+                {EngineCommandType::Play, 0.0f, 0xFFU}))
+        {
+            return false;
+        }
+        engine.renderBlock(audio.data(), 128);
+
+        for (std::uint8_t note = 24; note < 89; ++note)
+        {
+            if (!engine.postMidiEvent({
+                    MidiEventType::NoteOn,
+                    note,
+                    0,
+                    0.8f}))
+            {
+                return false;
+            }
+        }
+        engine.renderBlock(audio.data(), 128);
+        auto stats = engine.getStats();
+        if (stats.activeVoices != 64 ||
+            stats.peakActiveVoices != 64 ||
+            stats.voiceStealingCount == 0)
+        {
+            return false;
+        }
+
+        for (int block = 0; block < 128; ++block)
+        {
+            engine.renderBlock(audio.data(), 128);
+            if (!allFinite(audio))
+                return false;
+        }
+
+        if (!engine.postMidiEvent({
+                MidiEventType::AllSoundOff,
+                0,
+                0xFFU,
+                0.0f}))
+        {
+            return false;
+        }
+        engine.renderBlock(audio.data(), 128);
+        stats = engine.getStats();
+        return stats.activeVoices == 0 &&
+               allSilent(audio) &&
+               stats.renderedFrames == 131 * 128;
+    }
 }
 
 int main()
@@ -268,7 +329,8 @@ int main()
     return testPlaybackPauseAndUrgentStop() &&
                    testInvalidBlockSetsError() &&
                    testGainCommandsAndQueueFullStop() &&
-                   testPauseFreezesSequencerAndDsp()
+                   testPauseFreezesSequencerAndDsp() &&
+                   testHighPolyphonyStressAndMidiPanic()
                ? 0
                : 1;
 }

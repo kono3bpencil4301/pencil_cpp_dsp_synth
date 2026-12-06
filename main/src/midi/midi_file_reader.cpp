@@ -250,7 +250,9 @@ namespace miniaudiodsp
             throw std::runtime_error("Unexpected data after MIDI tracks");
     }
 
-    MidiSequence parseBytes(ByteSpan bytes)
+    MidiSequence parseBytes(
+        ByteSpan bytes,
+        const MidiReadOptions &options)
     {
         ByteCursor file(bytes);
 
@@ -276,6 +278,12 @@ namespace miniaudiodsp
 
         if (trackCount > file.remaining() / 8)
         {
+            if (options.headerPolicy == MidiHeaderPolicy::Strict)
+            {
+                throw std::runtime_error(
+                    "MIDI track count exceeds the available file data");
+            }
+
             if (sequence.format != 1 ||
                 trackCount == 0 ||
                 trackCount > 0x7FFF ||
@@ -308,14 +316,18 @@ namespace miniaudiodsp
         return sequence;
     }
 
-    MidiSequence MidiFileReader::parse(std::istream &input)
+    MidiSequence MidiFileReader::parse(
+        std::istream &input,
+        const MidiReadOptions &options)
     {
         const std::vector<std::uint8_t> bytes{
             std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
-        return parseBytes(ByteSpan(bytes.data(), bytes.size()));
+        return parseBytes(ByteSpan(bytes.data(), bytes.size()), options);
     }
 
-    MidiSequence MidiFileReader::load(const std::filesystem::path &filename)
+    MidiSequence MidiFileReader::load(
+        const std::filesystem::path &filename,
+        const MidiReadOptions &options)
     {
         std::ifstream input(filename, std::ios::binary);
         if (!input)
@@ -326,6 +338,6 @@ namespace miniaudiodsp
         if (input.bad())
             throw std::runtime_error("Failed to read MIDI file: " + filename.string());
 
-        return parseBytes(ByteSpan(bytes.data(), bytes.size()));
+        return parseBytes(ByteSpan(bytes.data(), bytes.size()), options);
     }
 }

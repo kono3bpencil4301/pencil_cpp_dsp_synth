@@ -183,40 +183,73 @@ realtime_synth --help
 realtime_synth --demo [options]
 realtime_synth --list-midi
 realtime_synth --file <path.mid> [options]
+realtime_synth --midi-config <path.json> [options]
 realtime_synth --live <device-index> [options]
 ```
 
 支持 `--preset <path.json>`、`--polyphony <1..64>`、`--gain <0..4>`、
 `--stats`、`--voice-policy <reject|oldest|released>` 和
-`--cc74-channel <0..15>`。Live 模式可选 `--interactive`，在控制线程使用
+`--cc74-channel <0..15>`。`--midi-config` 使用 JSON 的 `midiFile` 字段；
+`--strict-midi` 禁止对调字段的兼容恢复。Live 模式可选 `--interactive`，在控制线程使用
 `gain <value>`、`cutoff <Hz>`、`pause`、`resume`、`panic`、`quit`。没有创建会阻塞程序退出的 stdin 辅助线程；非交互 Live 模式由 Ctrl+C 结束。
 
 示例：
 
 ```text
 realtime_synth --file song.mid --preset main/config/presets/soft_pad.json --polyphony 32 --stats
+realtime_synth --midi-config main/config/synth_config.json --stats
 realtime_synth --live 0 --preset main/config/presets/saw_lead.json --polyphony 16 --interactive
 ```
 
 ## 验证结果与边界
 
 - MinGW-w64 Release 全目标构建成功；CTest 16/16 通过。
+- MinGW-w64 Debug 全目标构建成功；CTest 16/16 通过，Debug 验证了 Release 下可能被 `NDEBUG` 关闭的断言。
 - 覆盖 Preset、Smoother、分配策略、命令队列、Transport、AudioEngine、既有 MIDI/TempoMap/Sequencer 与 WAV 路径测试。
+- 新增 MIDI 头字段严格模式/兼容恢复测试、恢复时拒绝尾随数据、CC74 截止频率响应、64 Voices 多块渲染和 MIDI Panic 测试。
 - `realtime_synth --help` 已在 CTest 中运行。
-- Windows 设备代码和硬件测试目标编译成功；本环境没有实际验证 WASAPI 音箱、实体 MIDI 键盘、WinMM 设备枚举/回调、长时间播放或真实设备故障。
+- 已使用 WASAPI 实际播放 `main/assets/midi/demo.mid`；设备为 48 kHz、2 声道，约 2.86 秒后正常结束。五个 Preset 均完成加载和播放冒烟测试。
+- `--list-midi` 返回 `No MIDI input devices found.`；实体 MIDI 键盘、CC74 硬件操作和设备拔除测试因此仍待目标设备验证。
+- `main/config/synth_config.json` 指向 `main/assets/midi/demo.mid`；默认素材不依赖 `cmake-build`。Touhou MIDI 留在用户本地的忽略构建目录，不纳入仓库示例。
+- 离线渲染以源码 `main/config/` 和 `main/assets/` 为输入，生成的 notes JSON 与 WAV 输出写入 CMake binary directory。
 - 尚未运行 ThreadSanitizer；Windows MinGW 目标的 Sanitizer 支持与当前运行环境不匹配。
 - Stop/Panic 的控制线程约定为单生产者；不要从多个控制线程并发调用 `postCommand()`。
 - 硬抢占可能产生 Click；队列容量和回调事件上限是有界设计，不等于对任意 MIDI 事件密度的无损承诺。
 
 后续可以在不改动 DSP 核心的前提下添加 GUI Host、插件适配器或游戏音频调度器；真实插件/游戏集成还需补充对应 Host 生命周期、设备时钟和实时性验证。
 
-## Lesson 10 版本验收清单
+## T9：最终验收清单
 
-- [x] 保留离线渲染目标与旧离线 JSON 配置。
-- [x] 构建 MinGW-w64 Release 全部目标。
-- [x] 运行 CTest：16/16 通过。
-- [x] 运行 8/16/32/64 Voice、三种采样率、三种 Block Size、滤波开/关的 Release Benchmark。
-- [x] 更新 README 与 Lesson 10 T8 设计文档。
-- [ ] 使用真实 WASAPI 音频设备和 WinMM MIDI 设备验证。
-- [ ] 在目标设备上测量端到端延迟、Glitch 与长时间稳定性。
-- [ ] 人工确认发布后提交；本次实现未创建 Commit 或 Push。
+### T9.1：自动化构建与测试
+
+- [x] Release 全量 CTest：16/16 通过。
+- [x] Debug 全量构建和 CTest：16/16 通过，断言保持启用。
+
+### T9.2：播放与输入验证
+
+- [x] WASAPI 播放仓库 demo MIDI；48 kHz 输出约 2.86 秒，符合 2 秒音符时长加 Release 和设备排空。
+- [x] 五个 Preset 均加载并完成 MIDI 播放冒烟测试；主观音色比较待人工确认。
+- [x] 自动化验证 CC74 cutoff 映射、Pause/Resume 与 All Sound Off。
+- [ ] 实体 MIDI 键盘/CC74：当前系统没有检测到 WinMM 输入设备，待连接设备复测。
+
+### T9.3：压力与设备故障
+
+- [x] 自动化 64 Voices 压力渲染、多块连续性和 Panic 清音测试。
+- [ ] 长时间连续播放、目标设备高压测试及实际 WASAPI 设备断开/异常退出测试。
+
+### T9.4：素材与生成物
+
+- [x] 默认测试素材改为 `main/assets/midi/demo.mid`，配置不再依赖构建目录。
+- [x] 构建目录里的个人 MIDI、生成 notes JSON 和 WAV 已从版本跟踪移除但保留本机文件；生成输出由 `.gitignore` 忽略。
+- [x] 仓库 demo MIDI 为项目生成的短音型，不含第三方歌曲素材；其他 MIDI 素材公开分发前仍须确认许可。
+
+### T9.5：文档
+
+- [x] 更新实时音频文档。
+- [x] 更新实时 MIDI 文档并补入 T8 配置、严格 MIDI 解析和恢复策略。
+
+### T9.6：发布准备
+
+- [x] README 更新配置路径、CLI 示例、测试结果与硬件验证限制。
+- [x] 本地 `main` 已包含 Lesson 10 实现。
+- [ ] 创建稳定版本 Tag：待硬件验收完成并确定版本号；当前未创建 Tag。
