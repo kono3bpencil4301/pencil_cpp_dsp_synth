@@ -77,7 +77,9 @@ if(WIN32)
     target_compile_features(wasapi_test PRIVATE cxx_std_17)
 
     target_include_directories(wasapi_test PRIVATE
+        src
         src/audio
+        src/filters
     )
 
     target_link_libraries(wasapi_test PRIVATE
@@ -89,4 +91,45 @@ if(WIN32)
         target_compile_definitions(wasapi_test PRIVATE INITGUID)
     endif()
 endif()
+endif()
+
+if(WIN32)
+
+    find_package(Threads REQUIRED)
+
+    add_executable(realtime_synth
+        src/realtime_main.cpp
+        src/synth/realtime_synth.cpp
+        src/audio/wasapi_device.cpp
+    )
+
+    target_include_directories(realtime_synth PRIVATE
+        src
+        src/audio
+        src/synth
+        src/filters
+    )
+
+    target_compile_definitions(realtime_synth PRIVATE
+        NOMINMAX
+    )
+
+    target_link_libraries(realtime_synth PRIVATE
+        ole32
+        uuid
+        Threads::Threads
+    )
+
+    if(MINGW)
+        target_compile_definitions(
+            realtime_synth PRIVATE INITGUID
+        )
+    endif()
+
+    if(MSVC)
+        target_compile_options(
+            realtime_synth PRIVATE /utf-8
+        )
+    endif()
+
 endif()

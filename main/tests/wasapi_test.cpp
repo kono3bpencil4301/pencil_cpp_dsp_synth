@@ -1,46 +1,33 @@
 #include "wasapi_device.h"
+#include "synth/voice_manager.h"
 
-#include <cmath>
-#include <iostream>
 #include <chrono>
+#include <iostream>
+#include <memory>
+#include <new>
 #include <thread>
 
-struct SineState
+struct AudioState
 {
-    double phase = 0.0;
-    double frequency = 440.0;
-    double amplitude = 0.1;
+    int polyphony = 8;
+    std::unique_ptr<voice_manager> voices;
 };
 
-void renderSine(
+void renderAudio(
     float *output,
     uint32_t frames,
     uint32_t channels,
-    uint32_t sampleRate,
+    uint32_t,
     void *userData) noexcept
 {
-    auto *state =
-        static_cast<SineState *>(userData);
-
-    constexpr double PI = 3.141592653589793;
-
-    const double phaseStep =
-        2.0 * PI * state->frequency / sampleRate;
-
+    auto *state = static_cast<AudioState *>(userData);
     for (uint32_t i = 0; i < frames; ++i)
     {
-        float sample = static_cast<float>(
-            state->amplitude * std::sin(state->phase));
-
-        state->phase += phaseStep;
-
-        if (state->phase >= 2.0 * PI)
-            state->phase -= 2.0 * PI;
+        const float sample =
+            static_cast<float>(state->voices->process());
 
         for (uint32_t ch = 0; ch < channels; ++ch)
-        {
             output[i * channels + ch] = sample;
-        }
     }
 }
 
@@ -48,19 +35,38 @@ HRESULT prepareAudio(
     uint32_t sampleRate,
     uint32_t channels,
     uint32_t bufferFrames,
-    void *)
+    void *userData)
 {
-    return sampleRate > 0 && channels > 0 && bufferFrames > 0
+    if (!userData || sampleRate == 0 || channels == 0 || bufferFrames == 0)
+        return E_INVALIDARG;
+
+    auto *state = static_cast<AudioState *>(userData);
+    try
+    {
+        state->voices = std::make_unique<voice_manager>(
+            state->polyphony,
+            static_cast<float>(sampleRate));
+    }
+    catch (const std::bad_alloc &)
+    {
+        return E_OUTOFMEMORY;
+    }
+
+    state->voices->setWavetable(OscillatorType::Sine);
+    state->voices->setADSRAll(0.01f, 0.1f, 0.7f, 0.2f);
+    state->voices->setMasterGain(0.2f);
+
+    return state->voices->noteOn(69, 1.0f, 0)
                ? S_OK
-               : E_INVALIDARG;
+               : E_FAIL;
 }
 
 int main()
 {
-    SineState sine;
+    AudioState audio;
     WASAPIDevice device;
 
-    HRESULT hr = device.start(renderSine, &sine, prepareAudio);
+    HRESULT hr = device.start(renderAudio, &audio, prepareAudio);
 
     if (FAILED(hr))
     {
@@ -70,7 +76,7 @@ int main()
         return 1;
     }
 
-    std::cout << "Playing 440Hz sine wave...\n";
+    std::cout << "Playing a prepared voice...\n";
 
     std::this_thread::sleep_for(
         std::chrono::seconds(5));
