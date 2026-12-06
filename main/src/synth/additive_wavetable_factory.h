@@ -193,6 +193,6 @@ inline void Oscillator::setWavetable(OscillatorType type)
         break;
     }
 
-    // 指向自己拥有的波表
-    wavetable = &ownedWavetable;
+    externalWavetable = nullptr;
+    wavetablePos = 0.0;
 }

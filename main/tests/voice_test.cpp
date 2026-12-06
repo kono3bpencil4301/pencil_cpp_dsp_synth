@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
+#include <limits>
 
 namespace
 {
@@ -50,6 +51,15 @@ namespace
                 frequency,
                 sampleRate);
 
+        if (manager.noteOn(
+                note,
+                std::numeric_limits<float>::quiet_NaN(),
+                0))
+        {
+            std::cerr << "Voice manager accepted a non-finite velocity\n";
+            return false;
+        }
+
         if (!manager.noteOn(note, 1.0f, 0))
         {
             std::cerr << "Voice manager rejected a valid note\n";
@@ -57,7 +67,7 @@ namespace
         }
 
         bool clipped = false;
-        float wavetablePosition = 0.0f;
+        double wavetablePosition = 0.0;
         const float wavetableStep =
             static_cast<float>(expectedTable.size()) *
             static_cast<float>(frequency) /
@@ -71,8 +81,17 @@ namespace
                 return false;
             }
 
+            const std::size_t index0 =
+                static_cast<std::size_t>(wavetablePosition);
+            const std::size_t index1 =
+                (index0 + 1) % expectedTable.size();
+            const double fraction =
+                wavetablePosition - static_cast<double>(index0);
+            const float interpolated = static_cast<float>(
+                expectedTable[index0] +
+                fraction * (expectedTable[index1] - expectedTable[index0]));
             const float expected = std::clamp(
-                expectedTable[static_cast<std::size_t>(wavetablePosition)] * 2.0f,
+                interpolated * 2.0f,
                 -1.0f,
                 1.0f);
             if (std::abs(sample - expected) > 0.0001)
@@ -83,8 +102,12 @@ namespace
 
             clipped = clipped || std::abs(sample) == 1.0;
             wavetablePosition += wavetableStep;
-            if (wavetablePosition >= expectedTable.size())
-                wavetablePosition -= static_cast<float>(expectedTable.size());
+            if (wavetablePosition >=
+                static_cast<double>(expectedTable.size()))
+            {
+                wavetablePosition -=
+                    static_cast<double>(expectedTable.size());
+            }
         }
 
         if (!clipped)

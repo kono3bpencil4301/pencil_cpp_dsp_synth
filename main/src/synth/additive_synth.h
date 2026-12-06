@@ -2,6 +2,7 @@
 #define ADDITIVE_SYNTH_H
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -35,9 +36,19 @@ private:
     float sampleRate = 44100.0f;
     int filterUpdateCounter = 0; // 过滤器更新计数器
     std::vector<float> ownedWavetable;
-    // 波形表相关
-    const std::vector<float> *wavetable = nullptr;
-    float wavetablePos = 0.0f;
+    const std::vector<float> *externalWavetable = nullptr;
+    double wavetablePos = 0.0;
+
+    const std::vector<float> *getWavetable() const noexcept
+    {
+        if (externalWavetable)
+            return externalWavetable;
+
+        if (!ownedWavetable.empty())
+            return &ownedWavetable;
+
+        return nullptr;
+    }
 
 public:
     void setFrequency(float freq) { frequency = freq; }
@@ -55,26 +66,48 @@ public:
     // 设置波形表（实现位于 additive_wavetable_factory.h，避免循环依赖）
     void setWavetable(OscillatorType type);
 
-    void useWavetable(const std::vector<float> &table)
+    void useWavetable(const std::vector<float> &table) noexcept
     {
-        wavetable = &table;
+        externalWavetable = &table;
         wavetablePos = 0.0f;
     }
 
     // 输出一个采样点，并推进相位
     float process()
     {
-        if (wavetable && !wavetable->empty())
+        if (!std::isfinite(frequency) ||
+            !std::isfinite(sampleRate) ||
+            sampleRate <= 0.0f ||
+            frequency < 0.0f ||
+            frequency >= sampleRate * 0.5f)
         {
+            return 0.0f;
+        }
+
+        const auto *wavetable = getWavetable();
+        if (wavetable)
+        {
+            if (wavetable->empty())
+                return 0.0f;
+
             const auto &table = *wavetable;
+            const std::size_t size = table.size();
+            const std::size_t index0 =
+                static_cast<std::size_t>(wavetablePos);
+            const std::size_t index1 =
+                (index0 + 1) % size;
+            const double fraction =
+                wavetablePos - static_cast<double>(index0);
+            const float y0 = table[index0];
+            const float y1 = table[index1];
+            const float output = static_cast<float>(
+                y0 + fraction * (y1 - y0));
 
-            float output = table[static_cast<std::size_t>(wavetablePos) % table.size()];
+            wavetablePos +=
+                static_cast<double>(size) * frequency / sampleRate;
 
-            wavetablePos += static_cast<float>(table.size()) *
-                            frequency / sampleRate;
-
-            if (wavetablePos >= table.size())
-                wavetablePos -= static_cast<float>(table.size());
+            if (wavetablePos >= static_cast<double>(size))
+                wavetablePos -= static_cast<double>(size);
 
             return amplitude * output;
         }

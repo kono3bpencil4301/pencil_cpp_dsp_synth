@@ -52,6 +52,43 @@ if(BUILD_TESTING)
     target_include_directories(voice_test PRIVATE
         src src/filters src/synth)
     add_test(NAME voice_test COMMAND voice_test)
+
+    add_executable(wavetable_test
+        tests/wavetable_test.cpp
+    )
+    target_include_directories(wavetable_test PRIVATE
+        src
+        src/synth
+        src/filters
+    )
+    add_test(
+        NAME wavetable_test
+        COMMAND wavetable_test
+    )
+
+    add_executable(wavetable_benchmark
+        tests/wavetable_benchmark.cpp
+    )
+    target_include_directories(wavetable_benchmark PRIVATE
+        src
+        src/synth
+        src/filters
+    )
+
+    add_executable(realtime_synth_test
+        tests/realtime_synth_test.cpp
+        src/synth/realtime_synth.cpp
+    )
+    target_include_directories(realtime_synth_test PRIVATE
+        src
+        src/synth
+        src/filters
+    )
+    add_test(
+        NAME realtime_synth_test
+        COMMAND realtime_synth_test
+    )
+
 # Windows WASAPI playback test
 if(WIN32)
     add_executable(wasapi_playback_test

@@ -92,15 +92,18 @@ public:
 
     bool noteOn(int note, float velocity, uint8_t channel)
     {
-        if (note < 0 || note >= 128)
+        if (!std::isfinite(velocity) ||
+            !wavetableBank.tryGet(wavetableType, note))
+        {
             return false;
+        }
 
         for (auto &voice : voices)
         {
             if (!voice.isActive())
             {
-                voice.noteOn(note, velocity, channel);
-                return true;
+                if (voice.noteOn(note, velocity, channel))
+                    return true;
             }
         }
 

@@ -20,26 +20,46 @@ public:
     {
         setSampleRate(44100.0f);
     }
-    void noteOn(int noteNum, float velocity, uint8_t channel = 0)
+    bool noteOn(int noteNum, float velocity, uint8_t channel = 0)
     {
-        active = true;
-        midiChannel = channel;
-        this->velocity = std::clamp(velocity, 0.0f, 1.0f);
-        noteNumber = noteNum;
+        if (noteNum < 0 ||
+            noteNum >= 128 ||
+            !std::isfinite(velocity))
+        {
+            return false;
+        }
+
+        const std::vector<float> *table = nullptr;
+        if (wavetableBank)
+        {
+            table = wavetableBank->tryGet(wavetableType, noteNum);
+            if (!table)
+                return false;
+        }
 
         note.noteNumber = noteNum;
-        note.velocity = velocity;
+        note.velocity = std::clamp(velocity, 0.0f, 1.0f);
         oscillator.setFrequency(static_cast<float>(note.getFrequency()));
         oscillator.setAmplitude(1.0f);
 
-        if (wavetableBank)
-            oscillator.useWavetable(wavetableBank->get(wavetableType, noteNum));
+        if (table)
+            oscillator.useWavetable(*table);
+        else if (wavetableTypeSet)
+        {
+            // Standalone voices generate tables here; real-time voices use the bank above.
+            oscillator.setWavetable(wavetableType);
+        }
 
+        active = true;
+        midiChannel = channel;
+        this->velocity = note.velocity;
+        noteNumber = noteNum;
         envelope.trigger();
         filterEnvelope.trigger();
         filter.reset();
         keyDown = true;
         filterUpdateCounter = 0;
+        return true;
     }
     void noteOff()
     {
@@ -170,17 +190,11 @@ public:
     {
         wavetableType = type;
         wavetableTypeSet = true;
-        if (wavetableBank)
-            oscillator.useWavetable(wavetableBank->get(type, 69));
-        else
-            oscillator.setWavetable(type);
     }
 
     void setWavetableBank(const WavetableBank &bank)
     {
         wavetableBank = &bank;
-        if (wavetableTypeSet)
-            oscillator.useWavetable(wavetableBank->get(wavetableType, 69));
     }
 
     bool isActive() const
