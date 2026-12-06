@@ -56,7 +56,8 @@ WASAPIDevice::~WASAPIDevice()
 
 HRESULT WASAPIDevice::start(
     RenderCallback callback,
-    void *userData)
+    void *userData,
+    PrepareCallback prepareCallback)
 {
     if (!callback)
         return E_INVALIDARG;
@@ -81,6 +82,7 @@ HRESULT WASAPIDevice::start(
             &WASAPIDevice::audioLoop,
             this,
             callback,
+            prepareCallback,
             userData,
             std::move(ready));
     }
@@ -121,6 +123,7 @@ HRESULT WASAPIDevice::lastError() const noexcept
 
 void WASAPIDevice::audioLoop(
     RenderCallback callback,
+    PrepareCallback prepareCallback,
     void *userData,
     std::promise<HRESULT> ready)
 {
@@ -233,6 +236,15 @@ void WASAPIDevice::audioLoop(
 
         check(audioClient->GetBufferSize(
             &bufferFrames));
+
+        if (prepareCallback)
+        {
+            check(prepareCallback(
+                sampleRate,
+                channels,
+                bufferFrames,
+                userData));
+        }
 
         // 9. 获取 RenderClient
         IAudioRenderClient *rawRenderer = nullptr;

@@ -1,3 +1,5 @@
+#pragma once
+
 #include "voice.h"
 #include <algorithm>
 #include <cmath>
@@ -11,48 +13,24 @@ class voice_manager
 private:
     WavetableBank wavetableBank;
     std::vector<Voice> voices;
-    float sampleRate = 44100.0f;
+    const float sampleRate;
     float masterGain = 1.0f;
     OscillatorType wavetableType = OscillatorType::Sine;
 
 public:
-    explicit voice_manager(int numVoices = 8)
+    explicit voice_manager(
+        int numVoices = 8,
+        float sampleRate = 44100.0f)
+        : wavetableBank(sampleRate),
+          sampleRate(sampleRate)
     {
         initVoices(numVoices);
     }
 
-    void initVoices(int numVoices)
-    {
-        if (numVoices < 0)
-            throw std::invalid_argument("numVoices must not be negative");
-
-        voices.clear();
-        voices.reserve(static_cast<std::size_t>(numVoices));
-        for (int i = 0; i < numVoices; ++i)
-        {
-            voices.emplace_back();
-            voices.back().setSampleRate(sampleRate);
-            voices.back().setWavetableBank(wavetableBank);
-            voices.back().setWavetable(wavetableType);
-        }
-    }
-
-    void setSampleRate(float sampleRate)
-    {
-        if (!std::isfinite(sampleRate) || sampleRate <= 0.0f)
-            throw std::invalid_argument("sampleRate must be positive and finite");
-
-        const bool sampleRateChanged = this->sampleRate != sampleRate;
-        this->sampleRate = sampleRate;
-        if (sampleRateChanged)
-            wavetableBank = WavetableBank(sampleRate);
-        for (auto &voice : voices)
-        {
-            voice.setSampleRate(sampleRate);
-            voice.setWavetableBank(wavetableBank);
-            voice.setWavetable(wavetableType);
-        }
-    }
+    voice_manager(const voice_manager &) = delete;
+    voice_manager &operator=(const voice_manager &) = delete;
+    voice_manager(voice_manager &&) = delete;
+    voice_manager &operator=(voice_manager &&) = delete;
 
     void setADSRAll(
         float attackTime,
@@ -150,5 +128,21 @@ public:
             output * static_cast<double>(masterGain),
             -1.0,
             1.0);
+    }
+
+private:
+    void initVoices(int numVoices)
+    {
+        if (numVoices < 0)
+            throw std::invalid_argument("numVoices must not be negative");
+
+        voices.reserve(static_cast<std::size_t>(numVoices));
+        for (int i = 0; i < numVoices; ++i)
+        {
+            voices.emplace_back();
+            voices.back().setSampleRate(sampleRate);
+            voices.back().setWavetableBank(wavetableBank);
+            voices.back().setWavetable(wavetableType);
+        }
     }
 };

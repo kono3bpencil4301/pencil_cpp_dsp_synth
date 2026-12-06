@@ -44,12 +44,23 @@ void renderSine(
     }
 }
 
+HRESULT prepareAudio(
+    uint32_t sampleRate,
+    uint32_t channels,
+    uint32_t bufferFrames,
+    void *)
+{
+    return sampleRate > 0 && channels > 0 && bufferFrames > 0
+               ? S_OK
+               : E_INVALIDARG;
+}
+
 int main()
 {
     SineState sine;
     WASAPIDevice device;
 
-    HRESULT hr = device.start(renderSine, &sine);
+    HRESULT hr = device.start(renderSine, &sine, prepareAudio);
 
     if (FAILED(hr))
     {

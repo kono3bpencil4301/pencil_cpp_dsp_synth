@@ -10,17 +10,30 @@ class WASAPIDevice
 {
 public:
     using RenderCallback = void (*)(float *output, uint32_t frames, uint32_t channels, uint32_t sampleRate, void *userData) noexcept;
+    // Called after format and buffer discovery, before the audio stream starts.
+    using PrepareCallback = HRESULT (*)(
+        uint32_t sampleRate,
+        uint32_t channels,
+        uint32_t bufferFrames,
+        void *userData);
     WASAPIDevice() = default;
     ~WASAPIDevice();
     WASAPIDevice(const WASAPIDevice &) = delete;
     WASAPIDevice &operator=(const WASAPIDevice &) = delete;
 
-    HRESULT start(RenderCallback callback, void *userData);
+    HRESULT start(
+        RenderCallback callback,
+        void *userData,
+        PrepareCallback prepareCallback = nullptr);
     void stop();
     HRESULT lastError() const noexcept;
 
 private:
-    void audioLoop(RenderCallback, void *userData, std::promise<HRESULT> ready);
+    void audioLoop(
+        RenderCallback,
+        PrepareCallback,
+        void *userData,
+        std::promise<HRESULT> ready);
     std::thread audioThread;
     std::atomic<HRESULT> error{S_OK};
     HANDLE stopEvent = nullptr;

@@ -25,8 +25,8 @@ namespace
 
     bool testVoiceManagerConfigurationAndOutputProtection()
     {
-        voice_manager manager(1);
-        manager.setSampleRate(44100.0f);
+        constexpr double sampleRate = 48000.0;
+        voice_manager manager(1, static_cast<float>(sampleRate));
         manager.setWavetable(OscillatorType::Square);
         manager.setADSRAll(0.0f, 0.0f, 1.0f, 0.01f);
         manager.setVoiceFilter(
@@ -43,7 +43,6 @@ namespace
         manager.setMasterGain(2.0f);
 
         constexpr int note = 120;
-        constexpr double sampleRate = 44100.0;
         const double frequency =
             440.0 * std::pow(2.0, (note - 69) / 12.0);
         const auto expectedTable =
