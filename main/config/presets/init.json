@@ -1,0 +1,28 @@
+{
+  "name": "init",
+  "oscillator": "sawtooth",
+  "amplitudeEnvelope": {
+    "attack": 0.05,
+    "decay": 0.3,
+    "sustain": 0.6,
+    "release": 0.8,
+    "curve": "linear"
+  },
+  "voiceFilter": {
+    "enabled": false,
+    "type": "lowpass",
+    "cutoff": 2000.0,
+    "resonance": 0.70710678,
+    "envelopeAmount": 2.0,
+    "envelope": {
+      "attack": 0.05,
+      "decay": 0.3,
+      "sustain": 0.3,
+      "release": 1.5,
+      "curve": "linear"
+    }
+  },
+  "masterGain": 0.15,
+  "polyphony": 8,
+  "smoothingTime": 0.01
+}

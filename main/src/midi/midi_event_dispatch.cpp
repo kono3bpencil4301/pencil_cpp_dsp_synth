@@ -31,6 +31,12 @@ bool dispatchMidiEvent(
         else
             synth.allSoundOff(event.channel);
         return true;
+
+    case MidiEventType::ControlChange:
+        return event.note == 74 &&
+               synth.setFilterCutoffFromMidiCC(
+                   event.channel,
+                   event.velocity);
     }
 
     return false;

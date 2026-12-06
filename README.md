@@ -192,7 +192,8 @@ ADSR 包络可以控制：**声音随时间的音量变化，让声音拥有"生
 
 每个 `Voice` 可以使用独立的 Biquad 滤波器和 Filter ADSR。
 Filter ADSR 通过八度比例调制截止频率，使滤波器参数随音符生命周期变化。
-当前实现支持离线渲染；参数平滑和性能基准测试尚未实现。
+此处描述的是离线渲染路径。实时参数平滑与实时合成器性能基准已在 Phase 7
+（T8）实现；离线渲染仍不会在运行中接收实时参数命令。
 
 教程：
 - [`note/lesson_06/让 C++ 学会过滤声音（1）：从相位抵消到手搓 FIR 数字滤波器.md`](note/lesson_06/让 C++ 学会过滤声音（1）：从相位抵消到手搓 FIR 数字滤波器.md)
@@ -224,8 +225,9 @@ MIDI 文件由 `MidiFileReader::load()` 读取，解析结果会按音轨转换�
 合成器参数保存在 `synth_config.json` 中，运行时与 MIDI 音符 JSON 合并，
 从而可以独立修改音色和音符序列。
 
-当前 Phase 6 主要完成离线 MIDI 文件工作流；实时 MIDI 输入、Pitch Bend
-和 Controller 尚未实现。
+当前 Phase 6 主要完成离线 MIDI 文件工作流。实时输入属于后续实时引擎；
+当前只实现了文档说明的自定义 CC74 滤波器 Cutoff 映射，不代表完整 MIDI
+Controller 支持。
 
 教程：
 - [`note/lesson_09/从手写MIDI文件解析器到可配置的MIDI驱动软件合成器.md`](note/lesson_09/从手写MIDI文件解析器到可配置的MIDI驱动软件合成器.md)
@@ -234,7 +236,7 @@ MIDI 文件由 `MidiFileReader::load()` 读取，解析结果会按音轨转换�
 
 ## Phase 7：Realtime Audio Engine
 
-状态：🚧 In Progress
+状态：✅ Completed
 
 ### 目标
 
@@ -287,7 +289,8 @@ MIDI 文件由 `MidiFileReader::load()` 读取，解析结果会按音轨转换�
 ### T7.4：WinMM MIDI Input 与命令行
 
 - `MidiInputWinMM` 枚举并打开 Windows MIDI 输入设备；短消息解码器支持
-  Note On、Note Off、零力度 Note On、All Notes Off 和 All Sound Off。
+  Note On、Note Off、零力度 Note On、All Notes Off、All Sound Off，以及指定
+  MIDI 声道的自定义 CC74 全局滤波器 Cutoff 映射。
 - WinMM 回调是实时队列唯一生产者，WASAPI Render Callback 是唯一消费者；
   主线程不写入该队列。队列容量为 1024（可用 1023），每次回调最多取出 256 条。
 - 队列溢出会增加 generation 并请求 Panic；音频线程执行 All Sound Off 并丢弃
@@ -300,19 +303,45 @@ MIDI 文件由 `MidiFileReader::load()` 读取，解析结果会按音轨转换�
 更多实现约定和时序图见
 [`note/Lesson_10_T6_T7_Realtime_MIDI.md`](note/Lesson_10_T6_T7_Realtime_MIDI.md)。
 
+### T8：可配置实时合成引擎
+
+- `SynthPreset` 与 JSON 预设在设备 Prepare 阶段应用，保留原始默认锯齿波、
+  ADSR、Gain 和 8 Voice 行为；示例音色位于 `main/config/presets/`。
+- `ParameterSmoother` 以样本为单位平滑 Master Gain 和 Filter Cutoff。
+- `AudioEngine` 将 DSP、MIDI Sequencer、两条独立 SPSC 队列、Transport 和
+  实时统计组合在平台无关核心库中；Windows 设备与 WinMM 仍位于 Host 层。
+- Transport 支持 Ready、Playing、Paused、Stopped、Finished 和 Error；Pause
+  冻结合成与文件播放时钟、向设备输出静音。暂停期间到达的 Live MIDI 暂存，
+  Resume 后按 FIFO 处理；溢出时按既有 Panic 机制清音。
+- Voice Pool 支持 RejectNew、StealOldest 和 PreferReleased。重复音符使用
+  固定大小的音符身份队列，避免被抢占后的旧 NoteOff 释放新 Voice。Stealing
+  为硬抢占，仍可能产生 Click。
+- Stop 与全局 Panic 使用独立原子紧急信号，不会因普通命令队列满而丢失。
+- CLI 增加 `--preset`、`--polyphony`、`--gain`、`--stats`、`--voice-policy`、
+  `--cc74-channel` 和 Live 模式下可选的 `--interactive`。
+- 实时统计包括 Callback/Frame、Voice、拒绝音符、抢占次数、队列溢出、峰值
+  Render Time、回调预算超限及设备格式。预算超限不是 WASAPI Underrun 的证明。
+- CMake 提取 `pencil_audio_core` 与 Windows-only `pencil_audio_windows`；
+  旧离线渲染 `main` 保持独立并保留原 JSON 语义。
+
+开发设计与实验记录见
+[`note/Lesson_10_T8_Realtime_Synth_Engine.md`](note/Lesson_10_T8_Realtime_Synth_Engine.md)。
+
 ### 测试结果
 
-- `realtime_synth`、`wasapi_test` 和 MIDI/Sequencer 测试目标可由 CMake 构建
-- 当前 MinGW Debug CTest：10 项测试全部通过
-- CTest 覆盖 TempoMap、样本级事件调度、分块连续性、尾音结束、事件预算、
-  MIDI 短消息解码、队列溢出恢复和 `realtime_synth --help`
+- MinGW-w64 Release 下，`main`、`realtime_synth`、Windows 后端及全部测试目标
+  均可构建。
+- 当前 Release CTest：16 项测试全部通过。
+- CTest 覆盖 Preset、Smoother、分配策略、命令队列、Transport、AudioEngine、
+  TempoMap、样本级事件调度、分块连续性、尾音结束、队列溢出恢复及 CLI 帮助。
 - 实际 WASAPI 输出设备和 MIDI 输入设备：尚未进行硬件验证
 
 ### 下一步
 
 1. 使用真实 Windows 音频设备和 MIDI 控制器验证播放、设备枚举和队列溢出恢复。
 2. 测量端到端延迟、CPU 占用和长时间播放稳定性。
-3. 后续增加 Pitch Bend、更多 MIDI Controller 与输入时间戳调度。
+3. 后续增加 Pitch Bend、更多 MIDI Controller、输入时间戳调度和无 Click 的 Voice
+   Stealing。
 
 # Technology Stack
 
@@ -355,12 +384,17 @@ pencil_mini_audio_lab/
 ├── main/
 │   ├── src/
 │   │   ├── audio/                       # WAV、PCM 与 WASAPI
+│   │   ├── config/                      # 离线配置与实时 Preset loader
+│   │   ├── core/                        # 固定大小的引擎命令
+│   │   ├── dsp/                         # 实时参数平滑
+│   │   ├── engine/                      # AudioEngine、Transport 与统计
 │   │   ├── midi/                        # SMF、TempoMap、Sequencer、WinMM 输入
 │   │   ├── synth/                       # 振荡器、Voice、合成器
 │   │   └── realtime_main.cpp            # 实时 CLI 入口
+│   ├── config/presets/                  # 实时 SynthPreset JSON 示例
 │   ├── tests/                           # 单元与集成测试
 │   └── CMakeLists.txt
-├── note/                                # 教程与 Lesson 10 实时 MIDI 说明
+├── note/                                # 教程、T6/T7 MIDI 与 T8 Engine 文档
 ├── legacy/                              # 历史课程代码存档
 │   ├── Lesson_01/                       # PCM & WAV
 │   ├── Lesson_02/                       # 加法合成器
@@ -408,11 +442,13 @@ pencil_mini_audio_lab/
 
 ✅ WinMM MIDI Input、事件分发和命令行模式
 
+✅ Synth Preset、平滑参数、AudioEngine、Transport 与 Voice Allocation
+
 ## Future
 
 📌 WASAPI 实际设备验证、延迟与稳定性测试
 
-📌 Pitch Bend / Controller 与完整软件合成器
+📌 Pitch Bend / 完整 MIDI Controller 与无 Click 的 Voice Stealing
 
 ---
 

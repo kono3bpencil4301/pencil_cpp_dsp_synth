@@ -19,7 +19,10 @@ struct MidiInputDeviceInfo
 class MidiInputWinMM
 {
 public:
+    using EventSink = bool (*)(const MidiEvent &, void *) noexcept;
+
     explicit MidiInputWinMM(MidiEventQueue<> &eventQueue) noexcept;
+    MidiInputWinMM(EventSink sink, void *userData) noexcept;
     ~MidiInputWinMM();
 
     MidiInputWinMM(const MidiInputWinMM &) = delete;
@@ -47,7 +50,9 @@ private:
 
     void handleShortMessage(DWORD_PTR packedMessage) noexcept;
 
-    MidiEventQueue<> &eventQueue;
+    MidiEventQueue<> *eventQueue = nullptr;
+    EventSink eventSink = nullptr;
+    void *sinkUserData = nullptr;
     HMIDIIN handle = nullptr;
     std::atomic<std::uint32_t> unsupportedMessages{0};
     std::atomic<std::uint32_t> invalidMessages{0};

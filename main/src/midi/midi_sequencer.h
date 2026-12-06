@@ -26,6 +26,7 @@ namespace miniaudiodsp
             const MidiSequence &sequence,
             std::uint32_t sampleRate,
             std::uint32_t bufferFrames);
+        void reset() noexcept;
 
         void render(
             RealtimeSynth &synth,

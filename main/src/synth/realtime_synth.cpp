@@ -4,39 +4,82 @@
 #include <cmath>
 #include <stdexcept>
 
-RealtimeSynth::RealtimeSynth(int polyphony)
-    : polyphony(polyphony)
+RealtimeSynth::RealtimeSynth(int polyphonyOverride)
+    : polyphonyOverride(polyphonyOverride)
 {
-    if (polyphony <= 0)
+    if (polyphonyOverride < 0 || polyphonyOverride > 64)
         throw std::invalid_argument(
-            "Invalid polyphony");
+            "Polyphony override must be between 0 and 64");
 }
 
 void RealtimeSynth::prepare(
     uint32_t sampleRate,
     uint32_t channels)
 {
+    prepare(
+        sampleRate,
+        channels,
+        SynthPreset::defaults(),
+        VoiceAllocationPolicy::RejectNew,
+        static_cast<std::uint32_t>(polyphonyOverride));
+}
+
+void RealtimeSynth::prepare(
+    uint32_t sampleRate,
+    uint32_t channels,
+    const SynthPreset &preset,
+    VoiceAllocationPolicy allocationPolicy,
+    std::uint32_t polyphonyOverride)
+{
     if (sampleRate == 0 || channels == 0)
+        throw std::invalid_argument("Invalid audio format");
+
+    preset.validateForSampleRate(sampleRate);
+    if (polyphonyOverride > 64)
         throw std::invalid_argument(
-            "Invalid audio format");
+            "Polyphony override must not exceed 64");
+
+    const auto selectedOverride =
+        polyphonyOverride == 0
+            ? static_cast<std::uint32_t>(this->polyphonyOverride)
+            : polyphonyOverride;
+    const auto polyphony = selectedOverride == 0
+                               ? preset.polyphony
+                               : selectedOverride;
+
+    auto preparedVoices = std::make_unique<voice_manager>(
+        static_cast<int>(polyphony),
+        static_cast<float>(sampleRate),
+        allocationPolicy,
+        preset.smoothingTime);
+    preparedVoices->setWavetable(preset.oscillator);
+    preparedVoices->setADSRAll(
+        preset.amplitudeEnvelope.attack,
+        preset.amplitudeEnvelope.decay,
+        preset.amplitudeEnvelope.sustain,
+        preset.amplitudeEnvelope.release);
+    preparedVoices->setCurveTypeAll(preset.amplitudeEnvelope.curve);
+    preparedVoices->setVoiceFilter(
+        preset.voiceFilterEnabled,
+        preset.filterEnvelopeAmount,
+        preset.filterCutoff,
+        preset.filterResonance,
+        preset.filterType,
+        preset.filterEnvelope.curve,
+        preset.filterEnvelope.attack,
+        preset.filterEnvelope.decay,
+        preset.filterEnvelope.sustain,
+        preset.filterEnvelope.release);
+    preparedVoices->setMasterGain(1.0f);
+
+    ParameterSmoother preparedGain;
+    preparedGain.prepare(sampleRate, preset.smoothingTime);
+    preparedGain.reset(preset.masterGain);
 
     this->sampleRate = sampleRate;
     this->channels = channels;
-
-    voices = std::make_unique<voice_manager>(
-        polyphony,
-        static_cast<float>(sampleRate));
-
-    voices->setWavetable(
-        OscillatorType::Sawtooth);
-
-    voices->setADSRAll(
-        0.05f,
-        0.3f,
-        0.6f,
-        0.8f);
-
-    voices->setMasterGain(0.15f);
+    voices = std::move(preparedVoices);
+    masterGainSmoother = preparedGain;
 }
 
 bool RealtimeSynth::noteOn(
@@ -47,8 +90,7 @@ bool RealtimeSynth::noteOn(
     if (!voices || !std::isfinite(velocity))
         return false;
 
-    return voices->noteOn(
-        note, velocity, channel);
+    return voices->noteOn(note, velocity, channel);
 }
 
 void RealtimeSynth::noteOff(
@@ -83,9 +125,63 @@ void RealtimeSynth::allSoundOff(uint8_t channel) noexcept
         voices->allSoundOff(channel);
 }
 
+void RealtimeSynth::resetNoteTracking() noexcept
+{
+    if (voices)
+        voices->resetNoteTracking();
+}
+
+bool RealtimeSynth::setMasterGainTarget(float gain) noexcept
+{
+    if (!std::isfinite(gain) || gain < 0.0f || gain > 4.0f)
+        return false;
+    masterGainSmoother.setTarget(gain);
+    return true;
+}
+
+bool RealtimeSynth::setFilterCutoffTarget(float cutoff) noexcept
+{
+    return voices && voices->setFilterCutoffTarget(cutoff);
+}
+
+void RealtimeSynth::setFilterControllerChannel(
+    uint8_t channel) noexcept
+{
+    if (channel < 16)
+        filterControllerChannel = channel;
+}
+
+bool RealtimeSynth::setFilterCutoffFromMidiCC(
+    uint8_t channel,
+    float normalizedValue) noexcept
+{
+    if (channel != filterControllerChannel ||
+        !std::isfinite(normalizedValue) ||
+        normalizedValue < 0.0f ||
+        normalizedValue > 1.0f ||
+        !voices ||
+        sampleRate == 0)
+    {
+        return false;
+    }
+
+    const float minimumCutoff = 20.0f;
+    const float maximumCutoff =
+        static_cast<float>(sampleRate) * 0.489f;
+    const float cutoff =
+        minimumCutoff +
+        normalizedValue * (maximumCutoff - minimumCutoff);
+    return voices->setFilterCutoffTarget(cutoff);
+}
+
 std::size_t RealtimeSynth::activeVoiceCount() const noexcept
 {
     return voices ? voices->getActiveVoiceCount() : 0;
+}
+
+std::uint64_t RealtimeSynth::voiceStealingCount() const noexcept
+{
+    return voices ? voices->getVoiceStealingCount() : 0;
 }
 
 void RealtimeSynth::renderBlock(
@@ -95,25 +191,25 @@ void RealtimeSynth::renderBlock(
     if (!output)
         return;
 
+    const std::size_t sampleCount =
+        static_cast<std::size_t>(frames) * channels;
     if (!voices)
     {
-        std::fill_n(
-            output,
-            static_cast<std::size_t>(frames) * channels,
-            0.0f);
+        std::fill_n(output, sampleCount, 0.0f);
         return;
     }
 
-    for (uint32_t i = 0; i < frames; ++i)
+    for (uint32_t frame = 0; frame < frames; ++frame)
     {
-        double sample = voices->process();
-
+        double sample =
+            voices->processUnclipped() * masterGainSmoother.process();
         if (!std::isfinite(sample))
             sample = 0.0;
+        sample = std::clamp(sample, -1.0, 1.0);
 
-        for (uint32_t ch = 0; ch < channels; ++ch)
+        for (uint32_t channel = 0; channel < channels; ++channel)
         {
-            output[i * channels + ch] =
+            output[static_cast<std::size_t>(frame) * channels + channel] =
                 static_cast<float>(sample);
         }
     }

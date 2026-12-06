@@ -20,7 +20,11 @@ public:
     {
         setSampleRate(44100.0f);
     }
-    bool noteOn(int noteNum, float velocity, uint8_t channel = 0)
+    bool noteOn(
+        int noteNum,
+        float velocity,
+        uint8_t channel = 0,
+        std::uint64_t noteInstanceId = 0)
     {
         if (noteNum < 0 ||
             noteNum >= 128 ||
@@ -52,6 +56,7 @@ public:
 
         active = true;
         midiChannel = channel;
+        this->noteInstanceId = noteInstanceId;
         this->velocity = note.velocity;
         noteNumber = noteNum;
         envelope.trigger();
@@ -73,6 +78,7 @@ public:
     {
         active = false;
         keyDown = false;
+        noteInstanceId = 0;
     }
     void setAttackTime(float t) { envelope.setAttackTime(t); }
     void setDecayTime(float t) { envelope.setDecayTime(t); }
@@ -129,6 +135,10 @@ public:
     void setFrequency(float freq)
     {
         oscillator.setFrequency(freq);
+    }
+    void setFilterCutoff(float cutoff) noexcept
+    {
+        filterBaseCutoff = cutoff;
     }
 
     void setVoiceFilter(
@@ -238,6 +248,11 @@ public:
         return active && midiChannel == channel;
     }
 
+    std::uint64_t getNoteInstanceId() const noexcept
+    {
+        return noteInstanceId;
+    }
+
 private:
     EnvelopeADSR envelope;
     Oscillator oscillator;
@@ -245,6 +260,7 @@ private:
     double sampleRate = 44100.0;
     bool active = false;
     int noteNumber = -1;
+    std::uint64_t noteInstanceId = 0;
     float velocity = 0.0f;
     OscillatorType wavetableType = OscillatorType::Sine;
     bool wavetableTypeSet = false;

@@ -44,6 +44,14 @@ int main()
     assert(event.type == MidiEventType::AllNotesOff);
 
     assert(decodeMidiShortMessage(
+               shortMessage(0xB4, 74, 96),
+               event) == MidiDecodeResult::Event);
+    assert(event.type == MidiEventType::ControlChange);
+    assert(event.note == 74);
+    assert(event.channel == 4);
+    assert(event.velocity == 96.0f / 127.0f);
+
+    assert(decodeMidiShortMessage(
                shortMessage(0xE0, 0, 64),
                event) == MidiDecodeResult::Unsupported);
     assert(decodeMidiShortMessage(

@@ -17,7 +17,15 @@ namespace
 
 MidiInputWinMM::MidiInputWinMM(
     MidiEventQueue<> &queue) noexcept
-    : eventQueue(queue)
+    : eventQueue(&queue)
+{
+}
+
+MidiInputWinMM::MidiInputWinMM(
+    EventSink sink,
+    void *userData) noexcept
+    : eventSink(sink),
+      sinkUserData(userData)
 {
 }
 
@@ -142,7 +150,10 @@ void MidiInputWinMM::handleShortMessage(
         event))
     {
     case MidiDecodeResult::Event:
-        eventQueue.tryPush(event);
+        if (eventSink)
+            eventSink(event, sinkUserData);
+        else if (eventQueue)
+            eventQueue->tryPush(event);
         break;
 
     case MidiDecodeResult::Unsupported:

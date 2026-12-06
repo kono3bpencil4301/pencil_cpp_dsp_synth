@@ -53,6 +53,15 @@ public:
         return true;
     }
 
+    void invalidatePending(
+        std::uint32_t &consumerGeneration) noexcept
+    {
+        generation.fetch_add(1, std::memory_order_acq_rel);
+        panicRequested.exchange(false, std::memory_order_acq_rel);
+        consumerGeneration =
+            generation.load(std::memory_order_acquire);
+    }
+
     bool isCurrent(
         const QueuedMidiEvent &event,
         std::uint32_t consumerGeneration) const noexcept

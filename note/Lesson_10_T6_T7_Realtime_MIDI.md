@@ -10,19 +10,19 @@ flowchart LR
     Reader --> Sequence["MidiSequence：绝对 tick + tempo changes"]
     Sequence --> Tempo["MidiTempoMap：tick → absolute frame"]
     Tempo --> Scheduler["MidiSequencer：稳定排序的 ScheduledMidiEvent"]
-    Scheduler --> Render["WASAPI Render Callback"]
-    Render --> Dispatch["dispatchMidiEvent"]
+    Scheduler --> Engine["AudioEngine / WASAPI Render Callback"]
+    Engine --> Dispatch["dispatchMidiEvent"]
     Dispatch --> Synth["RealtimeSynth"]
     Synth --> Voices["VoiceManager → Voice → Oscillator"]
 
     Device["Windows MIDI Device"] --> WinMM["WinMM CALLBACK_FUNCTION"]
     WinMM --> Decode["短消息解码器"]
     Decode --> Queue["SPSC 队列：WinMM 单生产者"]
-    Queue --> Render
+    Queue --> Engine
 ```
 
 WASAPI 的 Prepare 阶段取得设备采样率、声道数和缓冲帧数，并构造
-`RealtimeSynth`。MIDI 文件也在这一阶段完成 TempoMap 和事件表准备。
+`AudioEngine` 与其 `RealtimeSynth`。MIDI 文件也在这一阶段完成 TempoMap 和事件表准备。
 Render Callback 不创建波表、不排序 MIDI 事件、不分配队列内存，也不访问设备配置界面。
 
 ## TempoMap 与顺序语义
@@ -35,11 +35,12 @@ Render Callback 不创建波表、不排序 MIDI 事件、不分配队列内存�
   最后应用的 tempo 控制之后的时间段。
 - MIDI 事件先按 tick、track index、轨内顺序排序，再转换为绝对帧。帧位置采用
   最接近的整数帧舍入；同一帧内保留上述确定性顺序。
-- Note On velocity 0 等价于 Note Off。普通 CC、Pitch Bend、Aftertouch 和
-  Program Change 当前不驱动合成器；CC 120/123 分别作为 All Sound Off /
-  All Notes Off 处理。
-- VoiceManager 对同一 channel/note 的 Note Off 会释放所有匹配的活动 Voice。
-  文件结尾会追加全局 All Notes Off，处理没有配对 Note Off 的音符并等待 release tail。
+- Note On velocity 0 等价于 Note Off。CC 120/123 分别作为 All Sound Off /
+  All Notes Off 处理；T8 另将指定声道的 CC74 自定义映射为全局滤波器 Cutoff。
+  普通 CC、Pitch Bend、Aftertouch 和 Program Change 不驱动合成器。
+- VoiceManager 以 channel/note 的 FIFO 音符身份处理重复 Note On。抢占后的旧
+  Note Off 只消费旧身份，不会释放后来复用 Voice 的音符。文件结尾会追加全局
+  All Notes Off，处理没有配对 Note Off 的音符并等待 release tail。
 
 ## 实时工作预算
 
@@ -61,7 +62,10 @@ Live 模式严格保持单生产者/单消费者：
 
 1. 唯一生产者：单个 WinMM MIDI 输入设备的回调线程。
 2. 唯一消费者：WASAPI Render Callback。
-3. 主线程只负责设备选择、启动、停止和读取统计，不向实时队列写入事件。
+3. 主线程只负责设备选择、启动、停止和读取统计，不向 MIDI 队列写入事件。
+
+T8 增加独立的 `EngineCommandQueue`，由 CLI 控制线程写入、音频线程读取；
+参数和播放控制命令不与 MIDI 演奏事件共用队列。全局 Stop/Panic 走独立原子紧急信号。
 
 队列容量为 1024，环形缓冲区预留一个槽位，因此最多可排队 1023 条消息。
 音频回调每轮最多取出 256 条，避免输入突发造成无界实时工作。
@@ -81,8 +85,13 @@ realtime_synth --live <device-index>
 ```
 
 `--file` 在主线程解析文件，在 Prepare 阶段进行帧调度；`--demo` 使用内存中的
-MIDI 序列并经过相同的 Sequencer。`--live` 只打开一个 WinMM 输入设备，按 Enter
-停止。Pitch Bend 和通用 Controller 尚未映射到合成器参数。
+MIDI 序列并经过相同的 Sequencer。`--live` 只打开一个 WinMM 输入设备，默认通过 Ctrl+C 退出；增加 `--interactive`
+后可输入 `gain`、`cutoff`、`pause`、`resume`、`panic` 和 `quit`。主线程不会
+使用阻塞 stdin 辅助线程。指定声道的 CC74 是 T8 加入的项目自定义 Cutoff 映射；
+Pitch Bend 和其他通用 Controller 尚未映射。
+
+T8 的 Preset、AudioEngine、Transport、实时统计及完整验收记录见
+[`Lesson_10_T8_Realtime_Synth_Engine.md`](Lesson_10_T8_Realtime_Synth_Engine.md)。
 
 ## 验证
 

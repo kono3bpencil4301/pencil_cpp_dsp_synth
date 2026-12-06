@@ -1,0 +1,28 @@
+{
+  "name": "soft_pad",
+  "oscillator": "triangle",
+  "amplitudeEnvelope": {
+    "attack": 0.45,
+    "decay": 0.5,
+    "sustain": 0.78,
+    "release": 1.2,
+    "curve": "ease_in"
+  },
+  "voiceFilter": {
+    "enabled": true,
+    "type": "lowpass",
+    "cutoff": 1800.0,
+    "resonance": 0.70710678,
+    "envelopeAmount": 0.6,
+    "envelope": {
+      "attack": 0.4,
+      "decay": 0.6,
+      "sustain": 0.35,
+      "release": 1.4,
+      "curve": "ease_in"
+    }
+  },
+  "masterGain": 0.18,
+  "polyphony": 16,
+  "smoothingTime": 0.08
+}

@@ -7,7 +7,8 @@ enum class MidiEventType : uint8_t
     NoteOn,
     NoteOff,
     AllNotesOff,
-    AllSoundOff
+    AllSoundOff,
+    ControlChange
 };
 
 struct MidiEvent

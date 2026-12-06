@@ -66,12 +66,16 @@ HRESULT WASAPIDevice::start(
         return E_UNEXPECTED;
 
     error.store(S_OK);
+    threadExited.store(false, std::memory_order_release);
 
     stopEvent = CreateEvent(
         nullptr, TRUE, FALSE, nullptr);
 
     if (!stopEvent)
+    {
+        threadExited.store(true, std::memory_order_release);
         return HRESULT_FROM_WIN32(GetLastError());
+    }
 
     std::promise<HRESULT> ready;
     auto result = ready.get_future();
@@ -90,6 +94,7 @@ HRESULT WASAPIDevice::start(
     {
         CloseHandle(stopEvent);
         stopEvent = nullptr;
+        threadExited.store(true, std::memory_order_release);
         return E_FAIL;
     }
 
@@ -119,6 +124,11 @@ void WASAPIDevice::stop()
 HRESULT WASAPIDevice::lastError() const noexcept
 {
     return error.load();
+}
+
+bool WASAPIDevice::isRunning() const noexcept
+{
+    return !threadExited.load(std::memory_order_acquire);
 }
 
 void WASAPIDevice::audioLoop(
@@ -353,6 +363,7 @@ void WASAPIDevice::audioLoop(
     }
 
     error.store(hr);
+    threadExited.store(true, std::memory_order_release);
 
     if (!initialized)
         ready.set_value(hr);

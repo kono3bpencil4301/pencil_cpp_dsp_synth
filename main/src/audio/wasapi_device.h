@@ -27,6 +27,7 @@ public:
         PrepareCallback prepareCallback = nullptr);
     void stop();
     HRESULT lastError() const noexcept;
+    bool isRunning() const noexcept;
 
 private:
     void audioLoop(
@@ -36,5 +37,6 @@ private:
         std::promise<HRESULT> ready);
     std::thread audioThread;
     std::atomic<HRESULT> error{S_OK};
+    std::atomic<bool> threadExited{true};
     HANDLE stopEvent = nullptr;
 };

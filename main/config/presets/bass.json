@@ -1,0 +1,28 @@
+{
+  "name": "bass",
+  "oscillator": "sawtooth",
+  "amplitudeEnvelope": {
+    "attack": 0.008,
+    "decay": 0.24,
+    "sustain": 0.68,
+    "release": 0.18,
+    "curve": "linear"
+  },
+  "voiceFilter": {
+    "enabled": true,
+    "type": "lowpass",
+    "cutoff": 850.0,
+    "resonance": 1.25,
+    "envelopeAmount": 1.0,
+    "envelope": {
+      "attack": 0.005,
+      "decay": 0.3,
+      "sustain": 0.2,
+      "release": 0.2,
+      "curve": "ease_out"
+    }
+  },
+  "masterGain": 0.16,
+  "polyphony": 4,
+  "smoothingTime": 0.012
+}

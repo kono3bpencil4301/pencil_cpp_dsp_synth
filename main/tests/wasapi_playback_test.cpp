@@ -16,6 +16,11 @@
 using Microsoft::WRL::ComPtr;
 
 constexpr double PI = 3.14159265358979323846;
+constexpr GUID Float32Subtype = {
+    0x00000003,
+    0x0000,
+    0x0010,
+    {0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}};
 
 void Check(HRESULT hr, const char *message)
 {
@@ -105,7 +110,7 @@ int main()
 
             isFloat = IsEqualGUID(
                 ext->SubFormat,
-                KSDATAFORMAT_SUBTYPE_IEEE_FLOAT);
+                Float32Subtype);
         }
 
         if (!isFloat || format->wBitsPerSample != 32)

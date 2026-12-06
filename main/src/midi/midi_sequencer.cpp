@@ -72,6 +72,15 @@ namespace miniaudiodsp
                         0.0f};
                     return true;
                 }
+                if (source.data1 == 74)
+                {
+                    destination = {
+                        ::MidiEventType::ControlChange,
+                        source.data1,
+                        source.channel,
+                        static_cast<float>(source.data2) / 127.0f};
+                    return true;
+                }
                 return false;
 
             default:
@@ -192,6 +201,15 @@ namespace miniaudiodsp
         nextEvent = 0;
         framePosition = 0;
         preparedBufferFrames = bufferFrames;
+        rejectedNoteCount.store(0, std::memory_order_relaxed);
+        processingError.store(false, std::memory_order_release);
+        finished.store(events.empty(), std::memory_order_release);
+    }
+
+    void MidiSequencer::reset() noexcept
+    {
+        nextEvent = 0;
+        framePosition = 0;
         rejectedNoteCount.store(0, std::memory_order_relaxed);
         processingError.store(false, std::memory_order_release);
         finished.store(events.empty(), std::memory_order_release);

@@ -61,6 +61,15 @@ inline MidiDecodeResult decodeMidiShortMessage(
                 0.0f};
             return MidiDecodeResult::Event;
         }
+        if (data1 == 74U)
+        {
+            event = {
+                MidiEventType::ControlChange,
+                data1,
+                channel,
+                static_cast<float>(data2) / 127.0f};
+            return MidiDecodeResult::Event;
+        }
         return MidiDecodeResult::Unsupported;
 
     default:
