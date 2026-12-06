@@ -4,6 +4,7 @@
 #include "additive_synth.h"
 #include "note.h"
 #include "additive_wavetable_factory.h"
+#include "wavetable_bank.h"
 #include "iir_biquad_filter.h"
 #include "iir_designer.h"
 #include <algorithm>
@@ -31,9 +32,8 @@ public:
         oscillator.setFrequency(static_cast<float>(note.getFrequency()));
         oscillator.setAmplitude(1.0f);
 
-        // 用当前音符的正确频率重新生成波形表
-        if (wavetableTypeSet)
-            oscillator.setWavetable(wavetableType);
+        if (wavetableBank)
+            oscillator.useWavetable(wavetableBank->get(wavetableType, noteNum));
 
         envelope.trigger();
         filterEnvelope.trigger();
@@ -170,7 +170,17 @@ public:
     {
         wavetableType = type;
         wavetableTypeSet = true;
-        oscillator.setWavetable(type);
+        if (wavetableBank)
+            oscillator.useWavetable(wavetableBank->get(type, 69));
+        else
+            oscillator.setWavetable(type);
+    }
+
+    void setWavetableBank(const WavetableBank &bank)
+    {
+        wavetableBank = &bank;
+        if (wavetableTypeSet)
+            oscillator.useWavetable(wavetableBank->get(wavetableType, 69));
     }
 
     bool isActive() const
@@ -214,6 +224,7 @@ private:
     float velocity = 0.0f;
     OscillatorType wavetableType = OscillatorType::Sine;
     bool wavetableTypeSet = false;
+    const WavetableBank *wavetableBank = nullptr;
     uint8_t midiChannel = 0;
     bool keyDown = false;
     CurveType attackCurveType = CurveType::Linear;

@@ -15,7 +15,7 @@ class EnvelopeADSR
 
     float attackTime = 0.0f;
     float decayTime = 0.0f;
-    float sustainLevel = 0.0f;
+    float sustainLevel = 1.0f;
     float releaseTime = 0.0f;
     float sampleRate = 44100.0f;
     // setAccel() 保留旧接口名，参数是 [0, 1] 的归一化曲线强度。

@@ -44,7 +44,14 @@ if(BUILD_TESTING)
         src/config/config_manager.cpp)
     target_include_directories(midi_file_reader_test PRIVATE
         src src/audio src/config src/filters src/midi src/synth)
+    target_link_libraries(midi_file_reader_test PRIVATE
+        nlohmann_json::nlohmann_json)
     add_test(NAME midi_file_reader_test COMMAND midi_file_reader_test)
+
+    add_executable(voice_test tests/voice_test.cpp)
+    target_include_directories(voice_test PRIVATE
+        src src/filters src/synth)
+    add_test(NAME voice_test COMMAND voice_test)
 # Windows WASAPI playback test
 if(WIN32)
     add_executable(wasapi_playback_test

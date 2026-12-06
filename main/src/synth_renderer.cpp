@@ -55,10 +55,12 @@ namespace
 
     void ConfigureVoice(
         Voice &voice,
+        const WavetableBank &wavetableBank,
         const TrackConfig &track,
         double sampleRate)
     {
         voice.setSampleRate(sampleRate);
+        voice.setWavetableBank(wavetableBank);
         voice.setWavetable(ParseWavetable(track.wavetable));
         voice.setCurveType(ParseCurveType(track.curveType));
 
@@ -86,6 +88,7 @@ TrackRenderResult RenderTrack(
     double sampleRate)
 {
     // 本章仍采用第五章的“一音符对应一 Voice”离线方案。
+    WavetableBank wavetableBank(sampleRate);
     std::vector<Voice> voices(track.notes.size());
     PolySynth synth;
 
@@ -93,7 +96,7 @@ TrackRenderResult RenderTrack(
     // 注册后不要让 voices 扩容，以免旧指针失效。
     for (auto &voice : voices)
     {
-        ConfigureVoice(voice, track, sampleRate);
+        ConfigureVoice(voice, wavetableBank, track, sampleRate);
         synth.addVoice(&voice);
     }
 

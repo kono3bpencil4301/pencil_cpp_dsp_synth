@@ -2,8 +2,9 @@
 
 #include "additive_wavetable_factory.h"
 #include <array>
-#include <vector>
+#include <cmath>
 #include <stdexcept>
+#include <vector>
 
 class WavetableBank
 {
@@ -13,9 +14,11 @@ private:
         tables;
 
 public:
-    WavetableBank();
-    explicit WavetableBank(double sampleRate)
+    explicit WavetableBank(double sampleRate = 44100.0)
     {
+        if (!std::isfinite(sampleRate) || sampleRate <= 0.0)
+            throw std::invalid_argument("sampleRate must be positive and finite");
+
         for (int note = 0; note < 128; ++note)
         {
             double freq = 440.0 * std::pow(2.0, (note - 69) / 12.0);
