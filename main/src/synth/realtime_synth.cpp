@@ -1,5 +1,6 @@
 #include "realtime_synth.h"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -58,13 +59,50 @@ void RealtimeSynth::noteOff(
         voices->noteOff(note, channel);
 }
 
+void RealtimeSynth::allNotesOff() noexcept
+{
+    if (voices)
+        voices->allNotesOff();
+}
+
+void RealtimeSynth::allNotesOff(uint8_t channel) noexcept
+{
+    if (voices)
+        voices->allNotesOff(channel);
+}
+
+void RealtimeSynth::allSoundOff() noexcept
+{
+    if (voices)
+        voices->allSoundOff();
+}
+
+void RealtimeSynth::allSoundOff(uint8_t channel) noexcept
+{
+    if (voices)
+        voices->allSoundOff(channel);
+}
+
+std::size_t RealtimeSynth::activeVoiceCount() const noexcept
+{
+    return voices ? voices->getActiveVoiceCount() : 0;
+}
+
 void RealtimeSynth::renderBlock(
     float *output,
     uint32_t frames) noexcept
 {
-    // 调用前必须成功完成 prepare()
-    if (!voices)
+    if (!output)
         return;
+
+    if (!voices)
+    {
+        std::fill_n(
+            output,
+            static_cast<std::size_t>(frames) * channels,
+            0.0f);
+        return;
+    }
 
     for (uint32_t i = 0; i < frames; ++i)
     {

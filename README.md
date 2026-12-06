@@ -272,21 +272,47 @@ MIDI 文件由 `MidiFileReader::load()` 读取，解析结果会按音轨转换�
 - `spsc_ring_buffer_test` 覆盖 FIFO 顺序、满/空状态以及 100 万条并发传输，
   CTest 超时设为 30 秒。
 
-当前限制：`realtime_main.cpp` 已将 MIDI NoteOn/NoteOff 写入事件队列，
-但 Render Callback 尚未从队列取出并分发这些事件；实时 MIDI 事件链路仍未完成。
+### T7.3：MIDI 文件实时 Sequencer
+
+- `MidiTempoMap` 将 PPQ tick 按默认及后续 tempo changes 换算为绝对音频帧，
+  支持 SMF format 0/1，并对无效 PPQ、tempo、采样率和帧溢出进行检查。
+- 同一 tick 的事件按 track index、轨内原始顺序稳定排序；tempo 同 tick 时，
+  按 track index 递增后应用，最后一个 tempo 用于后续 tick。
+- `MidiSequencer` 在 Prepare 阶段生成帧位置事件，Render Callback 按事件边界
+  切分音频块。每个设备缓冲区最多处理 1024 个 MIDI 事件；超出密度的文件会在
+  播放前被拒绝，超出 Prepare 缓冲区大小的回调会报告错误并静音。
+- 播放结束时为仍按下的音符发送 All Notes Off，并等 ADSR release tail 完成后
+  才报告 Sequencer 完成。
+
+### T7.4：WinMM MIDI Input 与命令行
+
+- `MidiInputWinMM` 枚举并打开 Windows MIDI 输入设备；短消息解码器支持
+  Note On、Note Off、零力度 Note On、All Notes Off 和 All Sound Off。
+- WinMM 回调是实时队列唯一生产者，WASAPI Render Callback 是唯一消费者；
+  主线程不写入该队列。队列容量为 1024（可用 1023），每次回调最多取出 256 条。
+- 队列溢出会增加 generation 并请求 Panic；音频线程执行 All Sound Off 并丢弃
+  旧 generation 事件，防止积压的 Note On 在清理后重新触发。
+- 实时 MIDI 文件、Demo 和 Live Input 通过同一事件分发函数进入 `RealtimeSynth`。
+  Live Input 当前在音频回调边界分发；MIDI 文件事件由 Sequencer 做帧级调度。
+- 命令行入口支持 `--help`、`--demo`、`--list-midi`、`--file <path.mid>` 和
+  `--live <device-index>`。
+
+更多实现约定和时序图见
+[`note/Lesson_10_T6_T7_Realtime_MIDI.md`](note/Lesson_10_T6_T7_Realtime_MIDI.md)。
 
 ### 测试结果
 
-- `realtime_synth`、`wasapi_test`：CMake 构建通过
-- CTest：6 项测试通过
-- 实际 WASAPI 设备播放：尚未验证
+- `realtime_synth`、`wasapi_test` 和 MIDI/Sequencer 测试目标可由 CMake 构建
+- 当前 MinGW Debug CTest：10 项测试全部通过
+- CTest 覆盖 TempoMap、样本级事件调度、分块连续性、尾音结束、事件预算、
+  MIDI 短消息解码、队列溢出恢复和 `realtime_synth --help`
+- 实际 WASAPI 输出设备和 MIDI 输入设备：尚未进行硬件验证
 
 ### 下一步
 
-1. 在 Render Callback 中消费 SPSC 队列并分发 NoteOn / NoteOff。
-2. 验证队列满时的事件处理策略及实际 MIDI 输入。
-3. 使用 Windows 音频设备验证播放、采样率、声道数和 Buffer Frames。
-4. 测量延迟、CPU 占用和长时间播放稳定性。
+1. 使用真实 Windows 音频设备和 MIDI 控制器验证播放、设备枚举和队列溢出恢复。
+2. 测量端到端延迟、CPU 占用和长时间播放稳定性。
+3. 后续增加 Pitch Bend、更多 MIDI Controller 与输入时间戳调度。
 
 # Technology Stack
 
@@ -306,6 +332,7 @@ MIDI 文件由 `MidiFileReader::load()` 读取，解析结果会按音轨转换�
 - DSP Algorithm
 - Additive Synthesis
 - ADSR Envelope
+- WASAPI / WinMM MIDI
 
 ## Mathematics
 
@@ -325,25 +352,19 @@ MIDI 文件由 `MidiFileReader::load()` 读取，解析结果会按音轨转换�
 
 ```text
 pencil_mini_audio_lab/
-├── main/                                # 当前工作目录（最新代码）
-│   ├── wav_and_pcm.h / .cpp             # PCM 数据处理与 WAV 文件写入
-│   ├── additive_synth.h                 # Oscillator / Partial / AdditiveSynth
-│   ├── additive_wavetable_factory.h     # 波形表工厂（Sine/Square/Saw/Triangle）
-│   ├── note.h                           # Note 结构体（MIDI 音符号 → 频率）
-│   ├── envelope_adsr.h                  # ADSR 包络（状态机 + 线性/非线性插值）
-│   ├── voice.h                          # Voice（Note + Oscillator + Envelope）
-│   ├── poly_synth.h                     # PolySynth 复音合成器
-│   └── main.cpp                         # Demo：和弦 & 琶音
+├── main/
+│   ├── src/
+│   │   ├── audio/                       # WAV、PCM 与 WASAPI
+│   │   ├── midi/                        # SMF、TempoMap、Sequencer、WinMM 输入
+│   │   ├── synth/                       # 振荡器、Voice、合成器
+│   │   └── realtime_main.cpp            # 实时 CLI 入口
+│   ├── tests/                           # 单元与集成测试
+│   └── CMakeLists.txt
+├── note/                                # 教程与 Lesson 10 实时 MIDI 说明
 ├── legacy/                              # 历史课程代码存档
 │   ├── Lesson_01/                       # PCM & WAV
 │   ├── Lesson_02/                       # 加法合成器
 │   └── Lesson_03/                       # ADSR 包络（线性）
-├── note/                                # 教程笔记（Markdown）
-│   ├── lesson_01/                       # 第 1 期：PCM & WAV
-│   ├── lesson_02/                       # 第 2 期：傅里叶级数 & 加法合成
-│   ├── lesson_03/                       # 第 3 期：ADSR 状态机 & 线性插值
-│   ├── lesson_04/                       # 第 4 期：非线性插值
-│   └── lesson_05/                       # 第 5 期：PolySynth 复音
 └── README.md
 ```
 
@@ -383,11 +404,11 @@ pencil_mini_audio_lab/
 
 ✅ MIDI File Workflow（MIDI 文件解析与离线渲染）
 
-✅ Realtime Synth 基础结构与 SPSC Ring Buffer
+✅ Realtime Synth、MIDI 文件帧级 Sequencer 与 SPSC Ring Buffer
+
+✅ WinMM MIDI Input、事件分发和命令行模式
 
 ## Future
-
-📌 实时 MIDI 事件队列消费与输入
 
 📌 WASAPI 实际设备验证、延迟与稳定性测试
 

@@ -111,6 +111,39 @@ if(BUILD_TESTING)
         PROPERTIES TIMEOUT 30
     )
 
+    add_executable(midi_tempo_map_test
+        tests/midi_tempo_map_test.cpp
+        src/midi/midi_tempo_map.cpp
+    )
+    target_include_directories(midi_tempo_map_test PRIVATE src)
+    add_test(
+        NAME midi_tempo_map_test
+        COMMAND midi_tempo_map_test
+    )
+
+    add_executable(midi_event_test
+        tests/midi_event_test.cpp
+    )
+    target_include_directories(midi_event_test PRIVATE src)
+    add_test(
+        NAME midi_event_test
+        COMMAND midi_event_test
+    )
+
+    add_executable(midi_sequencer_test
+        tests/midi_sequencer_test.cpp
+        src/midi/midi_sequencer.cpp
+        src/midi/midi_tempo_map.cpp
+        src/midi/midi_event_dispatch.cpp
+        src/synth/realtime_synth.cpp
+    )
+    target_include_directories(midi_sequencer_test PRIVATE
+        src src/filters src/synth src/midi)
+    add_test(
+        NAME midi_sequencer_test
+        COMMAND midi_sequencer_test
+    )
+
 # Windows WASAPI playback test
 if(WIN32)
     add_executable(wasapi_playback_test
@@ -160,6 +193,11 @@ if(WIN32)
         src/realtime_main.cpp
         src/synth/realtime_synth.cpp
         src/audio/wasapi_device.cpp
+        src/midi/midi_file_reader.cpp
+        src/midi/midi_tempo_map.cpp
+        src/midi/midi_sequencer.cpp
+        src/midi/midi_event_dispatch.cpp
+        src/midi/midi_input_winmm.cpp
     )
 
     target_include_directories(realtime_synth PRIVATE
@@ -176,8 +214,16 @@ if(WIN32)
     target_link_libraries(realtime_synth PRIVATE
         ole32
         uuid
+        winmm
         Threads::Threads
     )
+
+    if(BUILD_TESTING)
+        add_test(
+            NAME realtime_synth_help
+            COMMAND realtime_synth --help
+        )
+    endif()
 
     if(MINGW)
         target_compile_definitions(

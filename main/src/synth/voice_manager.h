@@ -121,6 +121,48 @@ public:
         }
     }
 
+    void allNotesOff()
+    {
+        for (auto &voice : voices)
+            voice.noteOff();
+    }
+
+    void allNotesOff(uint8_t channel)
+    {
+        for (auto &voice : voices)
+        {
+            if (voice.matchesChannel(channel))
+                voice.noteOff();
+        }
+    }
+
+    void allSoundOff()
+    {
+        for (auto &voice : voices)
+            voice.allSoundOff();
+    }
+
+    void allSoundOff(uint8_t channel)
+    {
+        for (auto &voice : voices)
+        {
+            if (voice.matchesChannel(channel))
+                voice.allSoundOff();
+        }
+    }
+
+    std::size_t getActiveVoiceCount() const
+    {
+        return static_cast<std::size_t>(
+            std::count_if(
+                voices.begin(),
+                voices.end(),
+                [](const Voice &voice)
+                {
+                    return voice.isActive();
+                }));
+    }
+
     double process()
     {
         double output = 0.0;

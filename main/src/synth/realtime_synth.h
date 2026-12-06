@@ -23,6 +23,13 @@ public:
         int note,
         uint8_t channel = 0);
 
+    void allNotesOff() noexcept;
+    void allNotesOff(uint8_t channel) noexcept;
+    void allSoundOff() noexcept;
+    void allSoundOff(uint8_t channel) noexcept;
+
+    std::size_t activeVoiceCount() const noexcept;
+
     void renderBlock(
         float *output,
         uint32_t frames) noexcept;

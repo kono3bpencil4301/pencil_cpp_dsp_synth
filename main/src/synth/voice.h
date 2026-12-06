@@ -69,6 +69,11 @@ public:
         envelope.noteOff();
         filterEnvelope.noteOff();
     }
+    void allSoundOff() noexcept
+    {
+        active = false;
+        keyDown = false;
+    }
     void setAttackTime(float t) { envelope.setAttackTime(t); }
     void setDecayTime(float t) { envelope.setDecayTime(t); }
     void setSustainLevel(float l) { envelope.setSustainLevel(l); }
@@ -226,6 +231,11 @@ public:
     bool matchesNote(int noteNum, uint8_t channel) const
     {
         return active && noteNumber == noteNum && midiChannel == channel;
+    }
+
+    bool matchesChannel(uint8_t channel) const
+    {
+        return active && midiChannel == channel;
     }
 
 private:
