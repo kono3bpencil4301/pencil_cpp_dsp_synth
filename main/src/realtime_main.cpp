@@ -1,8 +1,11 @@
 #include "audio/wasapi_device.h"
 #include "synth/realtime_synth.h"
+#include "core/spsc_ring_buffer.h"
+#include "midi/midi_event.h"
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <iostream>
 #include <thread>
 
@@ -10,8 +13,10 @@ struct DemoState
 {
     RealtimeSynth synth{8};
 
-    uint32_t sampleRate = 0;
+    SpscRingBuffer<MidiEvent, 1024> eventQueue;
+
     uint64_t currentFrame = 0;
+    uint64_t rejectedNotes = 0;
 };
 
 HRESULT PrepareAudio(
@@ -25,7 +30,6 @@ HRESULT PrepareAudio(
 
     try
     {
-        state.sampleRate = sampleRate;
         state.currentFrame = 0;
 
         state.synth.prepare(
@@ -105,19 +109,48 @@ int main()
         PrepareAudio);
 
     if (FAILED(hr))
-    {
-        std::cerr << "Start failed: 0x"
-                  << std::hex << hr << '\n';
-
         return 1;
+
+    constexpr int notes[] = {60, 64, 67};
+
+    std::cout << "Sending NoteOn events\n";
+
+    for (int note : notes)
+    {
+        if (!state.eventQueue.tryPush({MidiEventType::NoteOn,
+                                       static_cast<uint8_t>(note),
+                                       0,
+                                       0.8f}))
+        {
+            device.stop();
+            return 1;
+        }
     }
 
-    std::cout << "Playing realtime chord...\n";
+    std::this_thread::sleep_for(
+        std::chrono::seconds(2));
+
+    std::cout << "Sending NoteOff events\n";
+
+    for (int note : notes)
+    {
+        if (!state.eventQueue.tryPush({MidiEventType::NoteOff,
+                                       static_cast<uint8_t>(note),
+                                       0,
+                                       0.0f}))
+        {
+            device.stop();
+            return 1;
+        }
+    }
 
     std::this_thread::sleep_for(
-        std::chrono::seconds(4));
+        std::chrono::seconds(2));
 
     device.stop();
+
+    std::cout << "Rejected notes: "
+              << state.rejectedNotes << '\n';
 
     return FAILED(device.lastError()) ? 1 : 0;
 }

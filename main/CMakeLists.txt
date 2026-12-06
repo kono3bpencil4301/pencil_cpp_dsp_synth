@@ -32,6 +32,8 @@ target_link_libraries(main nlohmann_json::nlohmann_json)
 
 include(CTest)
 if(BUILD_TESTING)
+    find_package(Threads REQUIRED)
+
     add_executable(biquad_test tests/biquad_test.cpp)
     target_include_directories(biquad_test PRIVATE
         src src/filters src/synth)
@@ -87,6 +89,26 @@ if(BUILD_TESTING)
     add_test(
         NAME realtime_synth_test
         COMMAND realtime_synth_test
+    )
+
+    add_executable(spsc_ring_buffer_test
+        tests/spsc_ring_buffer_test.cpp
+    )
+    target_include_directories(
+        spsc_ring_buffer_test PRIVATE
+        src
+    )
+    target_link_libraries(
+        spsc_ring_buffer_test PRIVATE
+        Threads::Threads
+    )
+    add_test(
+        NAME spsc_ring_buffer_test
+        COMMAND spsc_ring_buffer_test
+    )
+    set_tests_properties(
+        spsc_ring_buffer_test
+        PROPERTIES TIMEOUT 30
     )
 
 # Windows WASAPI playback test

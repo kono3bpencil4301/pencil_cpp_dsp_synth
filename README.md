@@ -248,6 +248,7 @@ MIDI 文件由 `MidiFileReader::load()` 读取，解析结果会按音轨转换�
 - Event-driven Audio Rendering
 - Float32 PCM
 - Windows SDK
+- SPSC lock-free event queue
 
 ### T7.1：WASAPI Playback Prototype
 
@@ -258,25 +259,34 @@ MIDI 文件由 `MidiFileReader::load()` 读取，解析结果会按音轨转换�
 - 初始化共享模式音频客户端
 - 使用 `IAudioRenderClient` 获取和提交音频缓冲区
 - 使用事件驱动机制持续生成 PCM
-- 实时合成 440 Hz 正弦波
+- 通过 `PrepareCallback` 在音频流启动前获取采样率、声道数和缓冲帧数
+- 在 Prepare 阶段创建并配置实时合成器，避免在 Render Callback 中生成波表
 - 正常停止音频流并释放设备资源
+
+### T7.2：Realtime Synth 与 SPSC Event Queue
+
+- `RealtimeSynth::prepare()` 根据设备格式初始化 `VoiceManager` 和 `WavetableBank`。
+- Render Callback 只处理已准备好的 Voice，并将单声道合成结果写入设备声道。
+- `SpscRingBuffer<T, Capacity>` 使用原子索引在单生产者与单消费者之间传递事件。
+  `Capacity` 必须是 2 的幂；环形缓冲区会预留一个槽位用于区分满和空。
+- `spsc_ring_buffer_test` 覆盖 FIFO 顺序、满/空状态以及 100 万条并发传输，
+  CTest 超时设为 30 秒。
+
+当前限制：`realtime_main.cpp` 已将 MIDI NoteOn/NoteOff 写入事件队列，
+但 Render Callback 尚未从队列取出并分发这些事件；实时 MIDI 事件链路仍未完成。
 
 ### 测试结果
 
-- 编译状态：待填写
-- 音频播放状态：待填写
-- 实际采样率：待填写
-- 声道数量：待填写
-- Buffer Frames：待填写
-- 连续播放时长：目标 5 秒
+- `realtime_synth`、`wasapi_test`：CMake 构建通过
+- CTest：6 项测试通过
+- 实际 WASAPI 设备播放：尚未验证
 
 ### 下一步
 
-1. 将 WASAPI 设备初始化与播放逻辑封装为 `WasapiAudioDevice`。
-2. 将现有 `VoiceManager::process()` 接入实时音频输出。
-3. 支持 Note On / Note Off 事件。
-4. 优化音频线程与缓冲区管理。
-5. 测试延迟、CPU 占用和实时播放稳定性。
+1. 在 Render Callback 中消费 SPSC 队列并分发 NoteOn / NoteOff。
+2. 验证队列满时的事件处理策略及实际 MIDI 输入。
+3. 使用 Windows 音频设备验证播放、采样率、声道数和 Buffer Frames。
+4. 测量延迟、CPU 占用和长时间播放稳定性。
 
 # Technology Stack
 
@@ -369,15 +379,19 @@ pencil_mini_audio_lab/
 
 ✅ PolySynth（复音合成器，和弦与琶音）
 
+✅ Digital Filters（FIR、IIR 与 Biquad）
+
+✅ MIDI File Workflow（MIDI 文件解析与离线渲染）
+
+✅ Realtime Synth 基础结构与 SPSC Ring Buffer
+
 ## Future
 
-📌 Digital Filter（数字滤波器）
+📌 实时 MIDI 事件队列消费与输入
 
-📌 MIDI Controller Support
+📌 WASAPI 实际设备验证、延迟与稳定性测试
 
-📌 Real-time Synthesizer
-
-📌 Complete Software Synthesizer
+📌 Pitch Bend / Controller 与完整软件合成器
 
 ---
 
